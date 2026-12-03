@@ -1,0 +1,3385 @@
+:root {
+  /*
+   * Palette lifted from the logo: its background is the page, its pink is the
+   * accent. The mint is the counterweight — the only cool colour in the set,
+   * so LONG reads as the opposite of SHORT without a second hue competing.
+   */
+  /*
+   * Near-black, with just enough of the logo's warmth left to keep the neon
+   * from looking pasted on. The logo's own #1a0b0a reads brown at full-screen
+   * size; it stays as --brand-dark for the icon square, where it belongs.
+   */
+  --bg: #0a0607;
+  --panel: #150e0f;
+  --surface: #1d1315;
+  --line: #2c1c1e;
+  --ink: #ffeef0;
+  --muted: #9a7d7e;
+  --mint: #7df0ce;
+  --green: var(--mint);
+  /*
+   * Brand colour, sampled from the original artwork. It doubles as the
+   * danger colour rather than sitting beside a second, near-identical red:
+   * this game is about liquidation, so the mark and the barrier being the same
+   * colour is the point, not a collision.
+   */
+  --brand: #ff6f86;
+  --brand-dark: #1a0b0a;
+  --red: var(--brand);
+  --amber: #ffc46b;
+  --glow: 0 0 18px rgba(255, 111, 134, .35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+/*
+ * The game screen does not scroll, and on a phone it used to.
+ *
+ * Reported as the chart and the buttons being draggable up and down. The cause
+ * was `height: 100%`: on a phone that resolves against the *large* viewport,
+ * the one with the address bar hidden, so the page was always about a
+ * toolbar's worth taller than what could be seen. Dragging it is also what
+ * shows and hides that toolbar, so the whole screen moved under the thumb
+ * while a position was open — which is the one moment nothing should move
+ * except the price.
+ *
+ * `100dvh` on `.app` below is the half that makes the content fit; this is the
+ * half that makes it unable to move even so. Both are needed: sized right but
+ * still scrollable, a rubber-band drag would carry the buttons off the bottom
+ * and let go.
+ *
+ * **Scoped to the game rather than applied to everything.** The title screen
+ * has its own reason to be reachable on a short window — its menu was clipped
+ * at 1280x500 once already — and locking a screen whose content might not fit
+ * turns a scroll into a thing you cannot get to.
+ */
+html:has(.app), body:has(.app) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overscroll-behavior: none;
+}
+
+/*
+ * Menlo first, deliberately, and NOT the usual `ui-monospace` first.
+ *
+ * The mark in media/icons is the `l` of this wordmark, rendered from Menlo
+ * Bold by scripts/make-icons.py — they are meant to be one glyph. But
+ * `ui-monospace` is Apple's keyword for SF Mono and only Safari resolves it,
+ * so the stack picked a different face per browser: measured on the same
+ * machine, the old stack came out 3612.3px wide in Chromium (Menlo) and SF
+ * Mono in Safari, whose `l` carries a foot bar on both sides where Menlo
+ * curves into a single tail. The logo and the title then disagreed, which is
+ * the one thing generating the icon from the font was supposed to prevent.
+ *
+ * This only settles macOS. Elsewhere there is no Menlo and no SF Mono, so the
+ * wordmark is still whatever `monospace` maps to — Consolas on Windows,
+ * Roboto Mono on Android — and the icon stays Menlo. Fixing that needs a
+ * bundled webfont, which needs a freely-licensed face: neither Menlo nor SF
+ * Mono may be redistributed.
+ */
+.mono { font-family: Menlo, ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.warn { color: var(--amber); }
+.hot { color: var(--amber); }
+.risk { color: var(--amber); }
+
+.app {
+  max-width: 900px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 1;
+  /* The top strip is the corner marks' room on a phone. Reserving it
+     horizontally instead cost the header two extra wrapped rows there: the
+     panel has no width to spare, while vertical space it has. On a wide screen
+     the trade goes the other way — see the media query below. */
+  padding: 44px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* `vh` first as the fallback, then the dynamic unit that actually tracks a
+     phone's collapsing toolbar. See the lock above for why both halves. */
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* --- header --- */
+/*
+ * A grid of equal columns, not a packed flex row.
+ *
+ * Flex sized every cell to its own content and pushed the lot left, so the
+ * labels sat at whatever irregular intervals the numbers happened to produce
+ * and the panel ended in dead space. Equal columns put them on a rhythm and
+ * spread them over the whole width, whichever cells a mode happens to show —
+ * the tournament has six and practice five plus a button.
+ *
+ * `auto-fit` with a `minmax` floor does the wrapping: six columns fit a
+ * desktop panel, three a phone, and the rows stay even either way. The floor
+ * is set by the widest thing in a cell, which is the balance at 22 px, not by
+ * the longest label.
+ */
+.header {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  align-items: center;
+  gap: 14px 18px;
+  padding: 9px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+/*
+ * The HUD variant: no surface, no border, no rounded corners.
+ *
+ * The side padding stays so the numbers line up with the panel version and
+ * with the corner marks above them, and the vertical padding goes because
+ * there is no box left for it to hold away from anything.
+ */
+/*
+ * Three cells, one row, at every width. Never two.
+ *
+ * `auto-fit, minmax(96px, 1fr)` decides the column count from a floor, so on a
+ * 375 px phone — 343 px of content box against three 96 px tracks and two
+ * 18 px gaps — it dropped to two columns and put P&L on a row of its own,
+ * costing about 60 px of chart on the device with the least of it. A fixed
+ * `repeat(3, 1fr)` cannot do that: the tracks divide whatever there is.
+ *
+ * Which moves the problem to the number, so the number moves with the
+ * viewport. At 320 px each track is 89 px and `$10,000` at 22 px monospace is
+ * 92 — over, and the reason the floor existed. The clamp lands it at 17.9 px
+ * and 75 px wide there, and holds 22 px from 393 px up, where it always fit.
+ */
+.header.bare { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 430px) {
+  .header { gap: 14px 10px; }
+  /*
+   * Sized for the widest balance anyone will see, not for the $10,000 on
+   * screen at the start, and fitted at the narrowest phone rather than the
+   * common one — at 320 px a track is only 79 px, and 5.2vw overran
+   * `$100,000` there by a single pixel. At 4.95vw six figures fit at 320 and
+   * at 375; seven do not, and seven is past anything the bot tables have
+   * produced, p90 uncapped being $73k.
+   *
+   * A padding override was tried here first and did nothing: `.header.bare`
+   * sets `padding` as a shorthand further down the file at equal specificity,
+   * so the later rule won. Left out rather than moved — the six figures fit
+   * without it, and a rule that silently does nothing is worse than no rule.
+   */
+  .header.bare .v.big { font-size: clamp(15px, 4.95vw, 22px); }
+}
+/* Tracks must be free to be narrower than their content's intrinsic width, or
+   the grid refuses to divide and the row overflows instead. */
+.header.bare .cell { min-width: 0; }
+
+.header.bare {
+  background: none;
+  border-color: transparent;
+  border-radius: 0;
+  padding: 2px 14px 0;
+  /*
+   * Centred, and it used to be top-aligned for a reason that has expired.
+   *
+   * The old rule was written when the leverage was set smaller than the
+   * balance and P&L either side of it, so centring each cell on its own
+   * height put the labels 7 px out of line. All three are `big` now, so the
+   * pairs are the same shape and centring puts them on one line by
+   * construction.
+   *
+   * What forced the change is the ring. It is 92 px against a pair of about
+   * 40, so top alignment hung BALANCE and P&L off the top of the circle while
+   * LEVERAGE sat in the middle of it — three labels, two heights, and the
+   * middle one a good 25 px lower than its neighbours.
+   */
+  align-items: center;
+}
+/* One line box for every label, whatever the value below it is set in, so the
+   numbers start at the same height too rather than only the words. */
+.header.bare .k { line-height: 14px; }
+.k { color: var(--muted); }
+.cell { display: flex; flex-direction: column; gap: 2px; }
+/*
+ * Label and number move together, so a cell reads as one block wherever it
+ * sits. Practice spreads three across the width — the balance against the left
+ * edge, the leverage on the centre line, P&L against the right — which is what
+ * makes them read as one row rather than three things that happen to be
+ * side by side.
+ */
+.cell.mid { align-items: center; text-align: center; }
+.cell.end { align-items: flex-end; text-align: right; }
+.cell.hot .v { color: var(--amber); }
+.k {
+  font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted);
+  white-space: nowrap; /* wrapped two-word labels double the row height */
+}
+.v { font-size: 17px; font-weight: 650; }
+.v.small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.v.big { font-size: 22px; }
+.v.warn { color: var(--amber); }
+
+/*
+ * The balance settling after a close.
+ *
+ * It holds the outcome's colour and eases back to white, so the eye is taken
+ * to the number at the moment it changed for a reason. Colour only, no
+ * movement: the full-screen wash is already firing on the same beat and a
+ * second thing jumping would be two announcements of one event.
+ *
+ * A stake being taken is deliberately not animated. The balance moves then
+ * too, but nothing has been won or lost — the money has only moved from one
+ * pocket to the other, and colouring it would say otherwise.
+ */
+@keyframes balance-settle {
+  0%, 30% { color: var(--settle); }
+  100% { color: var(--fg); }
+}
+.v.settle { animation: balance-settle 1200ms ease-out; }
+.v.settle-up { --settle: var(--mint); }
+@media (prefers-reduced-motion: reduce) {
+  /* Still coloured, just not eased: the colour is the message, the fade is
+     only how it leaves. */
+  .v.settle { animation-duration: 1ms; }
+}
+
+.header .ghost { justify-self: end; }
+/*
+ * The quiet button, and quiet is a matter of fill rather than of size.
+ *
+ * It used to be 6 px of padding around 12 px text, which is a chip and not a
+ * control — under any touch-target guidance, and reported as buttons being
+ * thin. Where it sits beside a primary (leaving a run, ending a session) it is
+ * still meant to carry less weight, and it does: transparent against a solid
+ * mint fill, muted text against dark. Making it small as well was saying the
+ * same thing twice and charging a missed tap for it.
+ */
+.ghost {
+  background: transparent; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 11px 18px; min-height: 44px; cursor: pointer;
+  font-size: 14px; font-weight: 600;
+}
+.ghost:hover { color: var(--ink); border-color: var(--brand); }
+
+.banner {
+  padding: 9px 14px; border-radius: 8px; font-size: 13px;
+  border: 1px solid var(--red); background: rgba(233, 69, 96, .12); color: #ffc9d2;
+}
+.banner.warnbanner {
+  border-color: var(--amber); background: rgba(240, 180, 41, .10); color: #ffe0a3;
+}
+/*
+ * Over the chart, not above it: the strips come and go mid-trade, and in the
+ * flow each one shifted the chart by its height. Opaque enough to read over
+ * the line — the page colour under the strip's own tint.
+ */
+.banners {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+  display: flex; flex-direction: column; gap: 6px;
+  pointer-events: none;
+}
+.banners:empty { display: none; }
+.banners .banner {
+  background-image: linear-gradient(rgba(233, 69, 96, .12), rgba(233, 69, 96, .12));
+  background-color: rgba(26, 11, 10, .92);
+}
+.banners .banner.warnbanner {
+  background-image: linear-gradient(rgba(240, 180, 41, .10), rgba(240, 180, 41, .10));
+}
+
+/* --- the floor, behind everything including the buttons --- */
+.gridfloor {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  width: 100vw; height: 42dvh;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/*
+ * On a wide screen the panel comes up level with the corner marks and clears
+ * them with side padding instead. There is horizontal room there, and the
+ * strip it replaces is height the chart can use.
+ */
+@media (min-width: 700px) {
+  .app { padding-top: 10px; }
+  .header { padding-left: 54px; padding-right: 54px; }
+}
+
+/*
+ * The tournament's row is taller than the corner marks need it to be, so it
+ * gives some of that back to the chart.
+ *
+ * The 44 px strip at the top of `.app` is the corner marks' room, and on a
+ * phone it is height the chart wants. The ring cannot use it — but it does not
+ * have to: measured, the ring spans 133-242 at 375 and 115-205 at 320, while
+ * the logo ends at 44 and the coin total starts at 325 and 270. **The ring
+ * never overlaps either mark horizontally**, so it may rise past them freely.
+ *
+ * What binds is the outer cells, which do overlap: BALANCE against the logo
+ * and P&L against the total. Their labels sit low because the row centres them
+ * against a 109 px ring, and that is the slack — 25 px at 375, 18 px at 320.
+ * 14 px is the narrowest case less a margin.
+ *
+ * Only where there is a ring. Practice has no ring, its labels sit at the top
+ * of a 40 px row, and its slack is already **-8 px** — the BALANCE label is
+ * above the logo's bottom edge there and the two clear each other by 13 px of
+ * horizontal luck. Moving that up would be a collision.
+ */
+.header.ring { margin-top: -14px; }
+
+/* --- chart --- */
+.chart {
+  /*
+   * Full bleed: breaks out of the app's max-width and padding so the floor
+   * runs edge to edge, and grows into whatever height is left so the grid
+   * meets the buttons instead of floating above them.
+   */
+  position: absolute;
+  top: 0;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  /*
+   * An explicit height, not top/bottom. A canvas is a replaced element, so
+   * `height: auto` resolves to its own height attribute — which this component
+   * sets from the measured size — and the two feed each other until the canvas
+   * is taller than the window.
+   */
+  height: 100%;
+  display: block;
+  background: transparent;
+  border: none; border-radius: 0;
+}
+
+/* --- stage: the chart, with the multiplier laid over it --- */
+/*
+ * The stage owns the size; the canvas fills it absolutely.
+ *
+ * Left in the flow without an explicit CSS height, a canvas takes its height
+ * from its own width/height attributes — which this component sets from the
+ * measured client size. That feedback loop grew the canvas to 1191px inside an
+ * 800px window and dragged the price line down past the buttons.
+ */
+/*
+ * The round clock, as a ring around the leverage it belongs to.
+ *
+ * It was a bar across the whole viewport, and the argument that put it there
+ * survives: how much is left should be a length rather than a number to parse.
+ * What changed is that the length now wraps the thing it is about — a round is
+ * one leverage and one clock, and a gauge says that where two readings sharing
+ * a screen do not. It also gives back the 24 px of height the full-bleed bar
+ * cost, inside a cell that existed anyway.
+ */
+.roundring {
+  position: relative;
+  /*
+   * The size is set by the strings inside rather than picked, so it scales
+   * with them: 4.96x the value's font size, which is 92 px on a 375 px phone
+   * and 109 px once the clamp on `.v.big` tops out at 22.
+   *
+   * The binding string is `10000x`, round ten's leverage — 3.6 monospace ems
+   * wide, so its own half-width is 1.8em against an inner radius of 1.955em
+   * at this ratio. Measured with ink rather than line boxes, the worst corner
+   * clears by about 6%.
+   *
+   * A flat 92 px was measured on a phone and left the desktop case unchecked:
+   * at 22 px `10000x` is 79.5 px wide against a 78 px inner diameter, so the
+   * digits crossed the stroke. Sizing the circle off the text is what makes
+   * that impossible rather than caught.
+   */
+  width: 109px; height: 109px;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px;
+}
+/*
+ * The ring tracks the value it wraps, on the same breakpoint the font uses —
+ * see the ratio above.
+ *
+ * It sits **after** the base rule rather than beside the font it follows, and
+ * that is not tidiness: the two have equal specificity, so the later one wins
+ * whatever the media query says. Written up beside `.v.big` it silently did
+ * nothing and the phone got the desktop's 109 px. Exactly the trap this file
+ * already records for `.header.bare`'s padding.
+ */
+@media (max-width: 430px) {
+  /*
+   * The same 109 px the desktop gets, wherever the row has room for it.
+   *
+   * It used to scale with the value's font — right for clearance, and it made
+   * the ring visibly smaller on a phone than on a screen beside it. Clearance
+   * is a floor rather than a target: a bigger circle around the same text
+   * clears it by more, so the only real limit is the column.
+   *
+   * **The circle is wider than its own column and borrows the gaps**, which is
+   * what makes 109 px reachable at all: measured at 375 the track is 98 px and
+   * the ring overhangs 5.5 px each side into a 10 px gap, leaving 4 px before
+   * a neighbour. At 320 it comes out 91 px in a 79 px track with the same 5 px
+   * either side. No overlap and no horizontal scroll at either width, both
+   * checked against the deployed stylesheet.
+   *
+   * So the expression is not the track — it is what the row can spare, and the
+   * cap is the desktop's 109. The phone that has room gets the desktop size
+   * and the narrowest one gets what fits, rather than everyone getting the
+   * narrowest one's answer.
+   */
+  .roundring {
+    width: min(109px, (100vw - 48px) / 3);
+    height: min(109px, (100vw - 48px) / 3);
+  }
+}
+.roundring svg {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  /* From twelve o'clock, so the arc drains from the top rather than from
+     three, which is where an SVG circle starts. */
+  transform: rotate(-90deg);
+}
+.roundring circle {
+  fill: none;
+  /*
+   * 3 in the SVG's 100-unit box, so 2.8 px on a 92 px circle.
+   *
+   * It was 5. A gauge this size is read by where its gap is rather than by
+   * how heavy its line is, and the heavier stroke competed with the value it
+   * surrounds — the ring is the quieter of the two things in that space. Thin
+   * also buys room: the inner edge moves out by a pixel, which is a pixel of
+   * clearance for `10000x`.
+   */
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.roundring-track { stroke: color-mix(in oklab, var(--line) 70%, transparent); }
+/*
+ * No transition on the offset. It is set every animation frame from the same
+ * clock the chart's edge runs on, and easing a value that already arrives
+ * smoothly only adds lag — the same reason the bar had none. A transition
+ * would also sweep the arc back around the dial at a round start.
+ */
+.roundring-arc { stroke: var(--muted); }
+.roundring-arc.late { stroke: var(--amber); }
+/*
+ * Nothing left is nothing drawn. `stroke-linecap: round` puts a dot on a
+ * zero-length dash, so an empty ring wore a bead at twelve — through every
+ * warm-up and intermission, where there is no round to time at all.
+ */
+.roundring-arc.empty { visibility: hidden; }
+
+/*
+ * The pair is centred so the wider of them straddles the middle of the
+ * circle, which is where a circle is widest and the only reason both fit.
+ *
+ * It carried `line-height: 1.15` on the value, to buy height inside the
+ * circle. That is gone: the row centres each cell now, so a pair 5 px shorter
+ * than its neighbours sat 3 px out of line with them, and a row of labels off
+ * one line is the first thing that reads as sloppy. The circle gives the
+ * height back — thinning the stroke to 3 moves the inner edge out by a pixel.
+ */
+
+.stage { position: relative; flex: 1 1 auto; min-height: 190px; }
+/*
+ * The screen is now a fixed height, so something has to give when there is not
+ * enough of it — and it must not be the buttons.
+ *
+ * Measured on a 375-wide phone, everything but the chart needs 56 px of
+ * padding, 122 of buttons and badge, 16 of gaps, and a header that is 114 px
+ * in practice and 179 in the tournament — so 308 or 373. With the chart held
+ * at its 190 px floor that is 498 or 563, which every portrait phone clears
+ * and a landscape one (375 tall) does not.
+ *
+ * The threshold is above the larger of those two rather than between them: a
+ * tournament on a 562 px window would otherwise overflow by a pixel and be
+ * clipped, which is the failure this rule exists to prevent. Above it the
+ * floor never binds anyway — the chart is `flex: 1` and takes whatever is
+ * left — so raising the line costs nothing and covers both modes.
+ *
+ * Below the floor the chart is a poor chart; with the buttons clipped there is
+ * no game at all.
+ */
+@media (max-height: 640px) {
+  .stage { min-height: 0; }
+}
+
+/* --- multiplier --- */
+/* --- controls --- */
+/*
+ * Pinned to the bottom of the column, and every height here is fixed rather
+ * than minimum. The row swaps two buttons for one bar the moment a position
+ * opens, and nothing below the chart may move while the player is aiming at it.
+ */
+/*
+ * Sticky as well as last: on a short window the page scrolls, and the primary
+ * action must never be the thing that ends up below the fold.
+ */
+/* The one row that wants its buttons to divide the width between them. */
+.controls .btn { flex: 1 1 0; }
+.controls {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  margin-top: auto;
+  position: sticky; bottom: 0; z-index: 5;
+  /*
+   * Equal air above and below the button row. Below it sits the feed badge
+   * (16 px) with 10 px of gap and the app's 12 px bottom padding — 38 in all —
+   * and the app's own 8 px gap already contributes above, so 30 here matches
+   * it. Everything left over goes to the chart, which is `flex: 1`.
+   *
+   * Revisit if the row under the buttons changes height.
+   */
+  padding-top: 30px;
+  /* No solid backdrop: the floor has to stay visible around the buttons. */
+  background: transparent;
+}
+/*
+ * `flex: none` by default, and the LONG/SHORT row asks for its share below.
+ *
+ * It was `flex: 1 1 0` here, which is what that row wants and what every other
+ * user of `.btn` is harmed by: our panels are column flexboxes with a
+ * `max-height`, so `flex-shrink: 1` let every button in them be squashed to
+ * whatever was left — measured at **23 px** on the runs page against the 52 it
+ * declares. Reported as the buttons being thin everywhere, which is exactly
+ * what it was, and no amount of setting `height` could have fixed it: a flex
+ * item's height is the flex algorithm's to decide.
+ */
+.btn {
+  flex: none; height: clamp(52px, 9vh, 66px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--ink);
+  font-size: 18px; font-weight: 700; letter-spacing: .08em;
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+.btn:disabled { opacity: .3; cursor: not-allowed; }
+/*
+ * An order in flight. The pressed button keeps its colour and breathes, so the
+ * press reads as taken during the second before it fills; the close bar does
+ * the same rather than greying out, because the position is still live and its
+ * number still moves.
+ */
+/*
+ * A pressed LONG or SHORT empties while its open waits for the fill: the plate
+ * goes dark with the side's colour in its border and label, and the colour
+ * (`.drain`, on top, with the label again in dark ink) runs out toward the
+ * middle of the screen over exactly the wait. Linear, so it reads as the
+ * time left.
+ *
+ * The cursor stays the plain arrow. `progress` was tried and reported the same
+ * day: a browser repaints the cursor only when the mouse moves, so the
+ * spinning wheel stayed on over the exit bar after the trade had opened.
+ */
+.btn.long.filling:disabled, .btn.short.filling:disabled {
+  opacity: 1; position: relative; overflow: hidden; cursor: default;
+  background: var(--surface);
+}
+.btn.long.filling:disabled { --side: var(--mint); --ink-on: #06231b; color: var(--mint); border-color: var(--mint); }
+.btn.short.filling:disabled { --side: var(--brand); --ink-on: #2b0710; color: var(--brand); border-color: var(--brand); }
+.drain {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--side); color: var(--ink-on);
+  animation: drain var(--drain-ms, 1000ms) linear forwards;
+}
+/* Toward the middle of the screen: LONG keeps its colour at the right edge,
+   SHORT at the left, so both run out toward each other. */
+.btn.long .drain { animation-name: drain-right; }
+@keyframes drain { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 100% 0 0); } }
+@keyframes drain-right { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+.btn.stopbar.closing:disabled { opacity: 1; cursor: default; animation: filling 0.5s ease-in-out infinite alternate; }
+@keyframes filling { from { filter: brightness(1); } to { filter: brightness(0.72); } }
+@media (prefers-reduced-motion: reduce) {
+  .drain, .btn.stopbar.closing { animation: none; }
+}
+/* Solid fills with dark labels — the reference's two-button bar. */
+.btn.long:not(:disabled) {
+  border-color: transparent; background: var(--mint); color: #06231b;
+  box-shadow: 0 0 22px rgba(125, 240, 206, .25);
+}
+.btn.short:not(:disabled) {
+  border-color: transparent; background: var(--brand); color: #2b0710;
+  box-shadow: var(--glow);
+}
+.btn.long:not(:disabled):hover, .btn.short:not(:disabled):hover { filter: brightness(1.08); }
+.btn .sub { font-size: 11px; font-weight: 500; color: var(--amber); }
+/* A fixed height so the layout cannot move as its content changes. */
+.controls-meta {
+  flex-basis: 100%; display: flex; gap: 16px;
+  align-items: center; justify-content: center;
+  height: 16px; flex-wrap: nowrap; overflow: hidden; white-space: nowrap;
+  font-size: 12px; color: #c9a0a0;
+}
+
+/* The count into round one. Over the chart, under the corners, no backdrop. */
+.countdown {
+  position: fixed; inset: 0; z-index: 10;
+  display: grid; place-items: center;
+  pointer-events: none;
+}
+.countdown-row {
+  /* Equal side columns, so the digit sits on the centre line whatever the
+     two labels measure. */
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  gap: clamp(14px, 4vmin, 28px); width: 100%;
+}
+.countdown-coin, .countdown-lev {
+  font-size: clamp(18px, 6vmin, 34px); font-weight: 700; letter-spacing: .02em;
+}
+.countdown-coin {
+  justify-self: end; color: var(--mint);
+  text-shadow: 0 0 14px color-mix(in oklab, var(--mint) 45%, transparent);
+}
+.countdown-lev {
+  justify-self: start; color: var(--brand);
+  text-shadow: 0 0 14px color-mix(in oklab, var(--brand) 45%, transparent);
+}
+.countdown-digit {
+  /* White and smaller than it was (40vmin, in the brand), so the asset and
+     the leverage beside it can be read in the same glance. */
+  font-size: clamp(64px, 20vmin, 160px);
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 22px rgba(255, 255, 255, .35);
+  animation: countdown-pop 260ms cubic-bezier(.2, .7, .3, 1) both;
+}
+/* Each digit lands: slightly large and faint, then settles. Keyed on the
+   digit, so the animation restarts per second rather than once. */
+@keyframes countdown-pop {
+  0% { transform: scale(1.35); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .countdown-digit { animation: none; }
+}
+
+/* --- the announced tournament: tasks, the button, the ticket --- */
+.tourney { width: min(560px, 100%); }
+.tourney-prize { margin: -4px 0 4px; display: flex; flex-direction: column; gap: 2px; }
+.tourney-prize-n { font-size: clamp(22px, 6vw, 30px); font-weight: 700; color: var(--mint);
+  text-shadow: 0 0 18px color-mix(in oklab, var(--mint) 45%, transparent); }
+.tourney-prize-sub { font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.tourney-cap { font-size: 12px; color: var(--brand); letter-spacing: .12em; margin-top: 4px; }
+
+.tasks { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.task {
+  display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start;
+  padding: 12px 12px; border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--panel) 80%, #000);
+}
+.task.done { border-color: color-mix(in oklab, var(--mint) 45%, var(--line)); }
+/* The circle is the whole verdict: a number while it is a task, a tick in
+   mint once it is done — the same mint that means a position going well. */
+.task-check {
+  width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 14px; font-weight: 700;
+  border: 1.5px solid var(--line); color: var(--muted);
+}
+.task.done .task-check {
+  background: var(--mint); color: #06231b; border-color: var(--mint);
+  box-shadow: 0 0 14px color-mix(in oklab, var(--mint) 55%, transparent);
+}
+.task-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.task-row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.task-name { font-size: 14px; font-weight: 650; color: var(--fg); }
+.task-prog { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.task.done .task-prog { color: var(--mint); }
+.task-bar { height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--line) 70%, transparent); overflow: hidden; }
+.task-fill { height: 100%; background: var(--mint); transition: width 400ms ease; }
+.task-note { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+.invite { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 4px; }
+.invite-link {
+  font-size: 12px; padding: 8px 10px; border-radius: 6px;
+  background: #000; border: 1px solid var(--line); color: var(--fg);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.invite-copy {
+  font-size: 12px; font-weight: 700; padding: 0 14px; border-radius: 6px;
+  border: 1px solid var(--line); background: transparent; color: var(--mint); cursor: pointer;
+}
+.invite-copy:hover { border-color: var(--mint); }
+
+.ticket-btn {
+  margin-top: 4px; height: 48px; font-size: 15px; font-weight: 700;
+  background: var(--mint); color: #06231b; border: 0;
+}
+.ticket-btn:disabled { opacity: .3; }
+
+/* The ticket. Stub and body are one card with a perforation between them,
+   the notches cut by two radial gradients on the edges — a ticket reads as a
+   ticket by that seam, and by nothing else. */
+.ticket-wrap { position: relative; display: flex; flex-direction: column; gap: 14px; align-items: center; padding: 6px 0 2px; }
+.ticket {
+  position: relative; width: min(420px, 100%);
+  display: grid; grid-template-columns: 1fr 56px;
+  color: var(--fg);
+  background:
+    radial-gradient(circle at calc(100% - 56px) 0, transparent 9px, var(--panel) 10px) top / 100% 51% no-repeat,
+    radial-gradient(circle at calc(100% - 56px) 100%, transparent 9px, var(--panel) 10px) bottom / 100% 51% no-repeat;
+  border: 1px solid var(--brand);
+  border-radius: 12px;
+  box-shadow: 0 0 28px color-mix(in oklab, var(--brand) 40%, transparent);
+}
+.ticket-body { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.ticket-top { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: .3em; }
+.ticket-brand { color: var(--brand); font-weight: 700; letter-spacing: 0; font-size: 15px; }
+.ticket-kind { color: var(--muted); }
+.ticket-no {
+  font-size: clamp(30px, 9vw, 44px); font-weight: 700; color: var(--brand); line-height: 1.05;
+  text-shadow: 0 0 22px color-mix(in oklab, var(--brand) 55%, transparent);
+}
+.ticket-prize { font-size: 14px; color: var(--mint); font-weight: 650; }
+.ticket-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 11px; color: var(--muted); letter-spacing: .06em; }
+.ticket-meta span { white-space: nowrap; }
+.ticket-stub {
+  border-left: 1px dashed color-mix(in oklab, var(--brand) 60%, transparent);
+  display: grid; place-items: center;
+}
+.ticket-stub-text {
+  writing-mode: vertical-rl; transform: rotate(180deg);
+  font-size: 11px; letter-spacing: .4em; color: var(--brand); font-weight: 700;
+}
+.ticket-line { margin: 0; font-size: 13px; color: var(--muted); text-align: center; line-height: 1.5; }
+.ticket-x { color: var(--mint); font-weight: 650; text-decoration: none; border-bottom: 1px solid color-mix(in oklab, var(--mint) 50%, transparent); }
+
+/* The moment it is issued: a mint wash over the panel, then the ticket pops
+   in from small and tilted and settles, the glow breathing twice. */
+.ticket-wash {
+  position: absolute; inset: -30px -18px -22px; border-radius: 12px;
+  background: var(--mint); opacity: 0; pointer-events: none;
+  animation: ticket-wash 320ms ease-out forwards;
+}
+@keyframes ticket-wash { 0% { opacity: 0; } 20% { opacity: .55; } 100% { opacity: 0; } }
+.ticket-wrap.fresh .ticket {
+  animation:
+    ticket-pop 640ms cubic-bezier(.2, 1.2, .3, 1) 120ms both,
+    ticket-glow 1400ms ease-out 700ms 2;
+}
+@keyframes ticket-pop {
+  0% { transform: scale(.55) rotate(-9deg); opacity: 0; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+@keyframes ticket-glow {
+  0%, 100% { box-shadow: 0 0 28px color-mix(in oklab, var(--brand) 40%, transparent); }
+  50% { box-shadow: 0 0 46px color-mix(in oklab, var(--brand) 75%, transparent); }
+}
+.ticket-wrap.fresh .ticket-line { animation: ticket-line 500ms ease-out 700ms both; }
+@keyframes ticket-line { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ticket-wash { display: none; }
+  .ticket-wrap.fresh .ticket, .ticket-wrap.fresh .ticket-line { animation: none; }
+}
+
+/* --- overlays --- */
+.overlay {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  background: rgba(8, 11, 16, .82); padding: 20px; z-index: 10;
+}
+.panel {
+  width: min(560px, 100%); max-height: 90dvh; overflow: auto;
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 22px 24px;
+}
+.panel.wide { width: min(820px, 100%); }
+.panel h2 { margin: 0 0 14px; font-size: 19px; }
+.panel p { margin: 0 0 10px; }
+
+.cf { display: flex; flex-direction: column; gap: 10px; }
+.cf-row {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 12px;
+  padding-bottom: 8px; border-bottom: 1px solid var(--line);
+}
+.cf-row.strong .cf-value { color: var(--green); font-size: 17px; }
+.cf-label { font-size: 13px; }
+.cf-value { font-weight: 650; }
+.cf-note { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+.cf-void { color: #ffc9d2; }
+
+
+/*
+ * What is coming next, set large enough to be the thing read during the break.
+ * The countdown below it is small on purpose: the wait is not the news.
+ */
+/* The countdown's voice, borrowed: same size, colour and centring as `.next`
+   below, so the two frame the line between them rather than compete with it. */
+.upnext-label {
+  margin-top: 18px; font-size: 13px; color: var(--muted); text-align: center;
+}
+.upnext {
+  display: flex; align-items: baseline; justify-content: center; gap: 12px;
+  margin-top: 2px;
+}
+.upnext-round { font-size: 26px; font-weight: 650; color: var(--fg); }
+.upnext-dot { color: var(--muted); font-size: 20px; }
+.upnext-lev {
+  font-size: 26px; font-weight: 650; color: var(--brand);
+  text-shadow: 0 0 18px color-mix(in oklab, var(--brand) 45%, transparent);
+}
+.next { margin-top: 8px; font-size: 13px; color: var(--muted); text-align: center; }
+
+/*
+ * The ledger fits a phone now, and the `min-width: 560px` that stopped it was
+ * a leftover from when it had nine columns — the comment that used to sit here
+ * said so and nobody removed the number with the columns. Four columns need
+ * 293 px on a 375 px screen, so it simply scrolled for no reason.
+ *
+ * `overflow-x: auto` stays as the floor: it is the honest failure if the
+ * numbers ever outgrow the width again.
+ */
+.table-wrap { overflow-x: auto; margin: 0 -4px; }
+.table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.table th {
+  text-align: right; padding: 6px 8px; color: var(--muted);
+  font-weight: 500; text-transform: uppercase; letter-spacing: .07em; font-size: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.table th:first-child, .table td:first-child { text-align: left; }
+.table td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--surface); }
+.table tr.void td { color: var(--muted); font-style: italic; }
+/*
+ * Below 430 px it needs 20 px it does not have, and the two cheapest places to
+ * find them are the padding and the headers' tracking. Fitted against the
+ * worst content the game can produce rather than what happened to be on
+ * screen — six figures in both money columns and a two-digit entry count —
+ * which is 40 px over at the default and exactly 0 with these three together.
+ *
+ * The tracking is a loss worth naming: it is what makes a small uppercase
+ * label read as a label. It goes on the narrowest screens only.
+ */
+@media (max-width: 430px) {
+  .table-wrap { margin: 0 -8px; }
+  .table th, .table td { padding: 6px 5px; }
+  .table th { letter-spacing: 0; }
+}
+
+.totals { display: flex; gap: 28px; margin: 18px 0; flex-wrap: wrap; }
+.totals > div { display: flex; flex-direction: column; gap: 2px; }
+/*
+ * The summary's heading and its one remaining total sit on the centre line.
+ *
+ * A row of four readings had a left edge to line up against and read as a
+ * ledger; one figure left-aligned under a left-aligned heading reads as the
+ * leftovers of that row rather than as the point of the screen. Scoped to
+ * `.summary` rather than to `.panel.wide`, which describes a width — the next
+ * wide panel should not inherit a decision about what this one is for.
+ */
+.panel.summary > h2 { text-align: center; }
+.panel.summary .totals { justify-content: center; }
+.panel.summary .totals > div { align-items: center; }
+.btn.again { height: 46px; font-size: 15px; }
+
+/*
+ * Collecting.
+ *
+ * The one thing to do on this screen, so it takes the full width and the
+ * palette's only affirmative colour — the same mint as LONG, with the same
+ * dark label, because it is the same kind of control: a solid plate you press,
+ * not an outline you consider. It is taller than `again` for the same reason.
+ */
+.btn.collect {
+  width: 100%; height: 58px; font-size: 17px;
+  border-color: transparent; background: var(--mint); color: #06231b;
+  box-shadow: 0 0 26px rgba(125, 240, 206, .3);
+}
+.btn.collect:hover:not(:disabled) { filter: brightness(1.08); }
+/*
+ * Pressed, it stops inviting and starts reporting: the plate holds its colour
+ * while the figure inside it counts down, and the halo breathes in time with
+ * the coins landing in the corner. `:disabled` would grey it out at exactly
+ * the moment it is most worth looking at, so the default rule is overridden
+ * rather than the state avoided.
+ */
+.btn.collect:disabled { opacity: 1; cursor: default; animation: collecting 420ms ease-in-out infinite; }
+@keyframes collecting {
+  0%, 100% { box-shadow: 0 0 26px rgba(125, 240, 206, .3); }
+  50% { box-shadow: 0 0 40px rgba(125, 240, 206, .55); }
+}
+
+/* Two ways out, side by side, once there is nothing left to collect. */
+.sum-actions { display: flex; align-items: center; gap: 12px; }
+.sum-actions .btn.again { flex: 1 1 auto; }
+.sum-actions .ghost { padding: 12px 18px; }
+
+/*
+ * The corner while coins are landing on it. It grows very slightly and glows:
+ * enough that the eye is pulled to the number, not so much that the figure
+ * becomes hard to read while it is changing every frame.
+ */
+.account-btn.account-coins.landing {
+  animation: coin-landing 300ms ease-in-out infinite;
+}
+@keyframes coin-landing {
+  0%, 100% { transform: scale(1); text-shadow: 0 0 12px color-mix(in oklab, var(--brand) 45%, transparent); }
+  50% { transform: scale(1.12); text-shadow: 0 0 22px color-mix(in oklab, var(--brand) 75%, transparent); }
+}
+
+/* Neither animation runs for anyone who has asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .btn.collect:disabled,
+  .account-btn.account-coins.landing { animation: none; }
+}
+
+/* --- money --- */
+.up { color: var(--green); }
+.down { color: var(--red); }
+.cf-row.loss .cf-value { color: var(--red); }
+.table td.up { color: var(--green); }
+.table td.down { color: #ff8b9e; }
+
+/* --- exit control: the distance bar, made pressable ---
+ *
+ * Mint when there is room and our red when there is not: the same two poles
+ * LONG and SHORT already use, instead of the generic green-to-red ramp this
+ * had before. `--danger` runs 0 to 1 and drives hue, halo size and pulse rate,
+ * so the control cannot say three different things at once.
+ *
+ * The poles do not depend on the direction, and that was tried: ramping from
+ * the trade's own colour makes a SHORT run red to mint, so red means the
+ * barrier on a LONG and perfect safety on a SHORT. Worse, the halo and the
+ * pulse still come straight off `--danger` and do not invert with it, so at
+ * the barrier a SHORT pulsed hard in mint — motion saying one thing and hue
+ * the opposite. Danger gets one colour.
+ *
+ * Mixed `in oklch shorter hue`, not in oklab. The two poles sit almost
+ * opposite each other, so a straight line between them in a rectangular space
+ * passes through grey — and the midpoint is exactly where the player spends
+ * most of a position. Rotating the hue holds the chroma up and sweeps mint
+ * through amber to red.
+ *
+ * The plate itself is flat, and so is the border. Three attempts put a
+ * gradient somewhere on this control — a left-to-right shading in the fill, a
+ * bright cap at its leading end, then a travelling band along the border — and
+ * each read as a smudged surface beside the two flat neon plates of LONG and
+ * SHORT. What carries the state now is colour, a solid edge, and a pulsing
+ * halo. Nothing is shaded.
+ */
+.btn.stopbar {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  --edge: color-mix(in oklch shorter hue, var(--brand) var(--danger-pct), var(--mint));
+  --halo: color-mix(in oklab, var(--edge) calc(24% + var(--danger) * 46%), transparent);
+  /* No border at all, as on LONG and SHORT — the plate is the shape.
+     A transparent one would not do: `overflow` clips children to the padding
+     box, so the fill could never reach the outer edge and the plate would sit
+     inside a dark ring. Box-sizing is border-box everywhere, so dropping it
+     changes no dimension. */
+  border: 0;
+  background: var(--surface);
+  animation: stopbar-halo var(--pulse, 0ms) ease-in-out infinite;
+  box-shadow: 0 0 calc(4px + var(--danger) * 14px) var(--halo);
+}
+@keyframes stopbar-halo {
+  0%, 100% { box-shadow: 0 0 calc(3px + var(--danger) * 10px) var(--halo); }
+  50% { box-shadow: 0 0 calc(12px + var(--danger) * 34px) var(--halo); }
+}
+
+.stopbar-fill {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  overflow: hidden;
+  transition: width 90ms linear;
+  background: var(--edge);
+}
+/* Stretched back to the button's width, so the text sits where the light copy
+   underneath sits and the two register exactly. */
+.stopbar-ghost {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.stopbar-label {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; width: 100%;
+}
+.stopbar-label b, .stopbar-ghost b {
+  font-size: clamp(22px, 3.8vh, 30px);
+  font-weight: 700; letter-spacing: .02em;
+}
+/* Dark on the plate, tinted with the plate's own hue — the same relationship
+   LONG and SHORT have with their fills. No shadow on either copy: each one
+   only ever sits on a background it already contrasts with. */
+.stopbar-ghost b { color: color-mix(in oklab, var(--edge) 20%, #000); }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.stopbar { animation: none; }
+  .stopbar-fill { transition: none; }
+}
+
+/* --- menu --- */
+.panel.menu h2 { font-size: 24px; margin-bottom: 8px; }
+.brand h2 { color: var(--brand); letter-spacing: -0.01em; }
+.modes { display: grid; gap: 12px; margin: 20px 0 16px; }
+@media (min-width: 620px) { .modes { grid-template-columns: 1fr 1fr; } }
+.mode {
+  display: flex; flex-direction: column; gap: 8px; text-align: left;
+  padding: 18px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  font: inherit;
+}
+.mode:hover { border-color: #5a2a2c; background: #241819; }
+.mode b { font-size: 17px; }
+.mode .muted { font-size: 12px; line-height: 1.5; }
+
+.mode .btn.go {
+  height: 42px; font-size: 14px; margin-top: auto;
+  border-color: #6a2f3a; background: #2a1219; color: var(--brand);
+}
+.mode:hover .btn.go { border-color: var(--brand); }
+
+/* Chips survived the removal of the source bar; the asset picker uses them. */
+.chip {
+  background: var(--surface); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 4px 14px; font-size: 12px; cursor: pointer;
+}
+.chip:hover { color: var(--ink); }
+.chip.on { background: #4a2126; color: var(--ink); border-color: var(--brand); }
+
+/* --- brand --- */
+.logo { display: block; flex: 0 0 auto; }
+.brand { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.brand h2 { margin: 0; }
+
+/* --- outcome flash ---
+ *
+ * Fills the cooldown, which is dead time by design — the player cannot enter
+ * during it, so this is the one moment a full-screen overlay costs nothing.
+ * Never interactive: `pointer-events: none` keeps the buttons underneath live,
+ * because the cooldown ends while the text is still drifting.
+ *
+ * One animation for all three outcomes, differing in colour and in where the
+ * text goes. The direction carries the meaning: up is money kept, down is
+ * money gone, and the one that does not move at all is the one the player did
+ * not choose.
+ */
+.eventflash {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+/* Staying put is the default; each variant says where it goes. */
+.eventflash { --flash-end: 0vh; }
+.eventflash.win {
+  --flash-c: var(--mint); --flash-ink: #06231b;
+  --flash-end: -26vh;
+}
+/* The colour the exit bar was wearing at the close — the same ramp, from the
+   same `--danger-pct`, which the component passes in. Colour on this control
+   has always meant distance to the barrier, not outcome; the figure beside it
+   says whether the trade won. The ink is derived rather than fixed, since the
+   plate can be anything from mint to red. */
+.eventflash.loss {
+  --flash-c: color-mix(in oklch shorter hue, var(--brand) var(--danger-pct, 100%), var(--mint));
+  --flash-ink: color-mix(in oklab, var(--flash-c) 20%, #000);
+  --flash-end: 26vh;
+}
+/* A liquidation was not a decision, so its verdict does not travel — it holds
+   the middle of the screen and fades where it stands. */
+.eventflash.liquidated { --flash-c: var(--brand); --flash-ink: #2b0710; }
+/* COIN RUN: the liquidation earned LIQ, so the figure is a gain and travels up
+   the way a win's does — in the brand red, to the LIQ corner's side. */
+.eventflash.liquidated.earned { --flash-end: -26vh; }
+
+.eventflash-wash {
+  position: absolute; inset: 0;
+  background: var(--flash-c);
+  opacity: 0;
+  animation: flash-wash 110ms ease-out forwards;
+}
+/* 110 ms end to end: up in about one frame, gone in six. A strobe rather than
+   a tint. At most one per cooldown, so roughly 0.25 Hz — far below any
+   flashing-content threshold — and it is switched off under reduced motion. */
+@keyframes flash-wash {
+  0% { opacity: 0; }
+  22% { opacity: .9; }
+  100% { opacity: 0; }
+}
+
+.eventflash-text {
+  position: relative;
+  font-size: clamp(44px, 12vw, 104px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  opacity: 0;
+  /* Three animations over disjoint properties: the colour handover as the wash
+     leaves, the travel, and the fade. The fade is separate so it can run
+     linearly — folded into the travel it would inherit that curve's fast start
+     and the figure would go pale in the first half-second of moving. */
+  animation:
+    flash-ink 178ms ease-out forwards,
+    flash-drift var(--flash-dur) cubic-bezier(.2, .7, .3, 1) forwards,
+    flash-fade var(--flash-dur) linear forwards;
+}
+/* Same size as the amounts. Ten monospace characters at 12vw come to about
+   7.2vw x 10 = 72% of the width, so the word needs no rule of its own; only
+   the tracking is relaxed, since -0.02em was set for digits. */
+.eventflash.liquidated .eventflash-text { letter-spacing: 0; }
+/* Hands the colour over just as the wash clears, so the text is never dark
+   against the dark page. 62% of 178 ms is the wash's 110 ms. */
+@keyframes flash-ink {
+  0%, 62% { color: var(--flash-ink); text-shadow: none; }
+  100% { color: var(--flash-c); text-shadow: 0 0 26px color-mix(in oklab, var(--flash-c) 55%, transparent); }
+}
+/*
+ * Land, hold, then leave — and start fading the moment it leaves.
+ *
+ * The figure lands, stands at full size for 0.2 s, and goes. The percentages
+ * below are of the cooldown: the scale settles by 8% (320 ms) and the move
+ * begins at 13% (520 ms), so the still beat is exactly 200 ms.
+ *
+ * Two earlier versions were wrong either side of this: leaving immediately
+ * gave the number no moment of its own, and a full 1.2 s of stillness followed
+ * by a slow drift made the whole thing feel like it had stalled.
+ *
+ * Travel and fade are separate animations sharing one duration, and the 13%
+ * mark is where both begin — so the figure is at full strength for the whole
+ * hold and dissolves over exactly the distance it covers.
+ *
+ * The travel is **one** segment from there. It briefly had a keyframe in the
+ * middle, to hold the opacity up before the fade was split out, and that was a
+ * real defect: the easing runs per segment and this curve decelerates to a
+ * stop at each keyframe, so the figure accelerated, halted on the seam — 9 px
+ * in 600 ms, measured — and set off again. With the fade on its own animation
+ * the intermediate keyframe has no job left.
+ */
+@keyframes flash-drift {
+  0% { transform: translateY(0) scale(.82); }
+  3% { transform: translateY(0) scale(1.06); }
+  8%, 13% { transform: translateY(0) scale(1); }
+  100% { transform: translateY(var(--flash-end)) scale(.94); }
+}
+@keyframes flash-fade {
+  0% { opacity: 0; }
+  3%, 13% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/*
+ * A payout in COIN RUN — a win in dollars, a liquidation in LIQ — rises and
+ * comes to rest, and then turns into the coins that fly to its corner.
+ * 13 Oct 2026. Its own 2100 ms rather than the cooldown: pop and settle as
+ * before (the 200 ms still beat ends at 520 ms), rise to 1400 ms and stop,
+ * hold, and fade from 1600 ms as the coins leave. `PAY_LAUNCH_MS` in fly.ts
+ * is 1450, just after the stop — move them together.
+ */
+.eventflash.pays .eventflash-text {
+  animation:
+    flash-ink 178ms ease-out forwards,
+    flash-pay 2100ms linear forwards;
+}
+@keyframes flash-pay {
+  0% { transform: translateY(0) scale(.82); opacity: 0; }
+  3% { transform: translateY(0) scale(1.06); opacity: 1; }
+  8% { transform: translateY(0) scale(1); opacity: 1; }
+  25% { transform: translateY(0) scale(1); opacity: 1;
+        animation-timing-function: cubic-bezier(.2, .7, .3, 1); }
+  66.7% { transform: translateY(var(--flash-end)) scale(.94); opacity: 1; }
+  76% { transform: translateY(var(--flash-end)) scale(.94); opacity: 1; }
+  100% { transform: translateY(var(--flash-end)) scale(.8); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No wash and no travel — the verdict simply states itself and fades. */
+  .eventflash-wash { display: none; }
+  .eventflash-text, .eventflash.pays .eventflash-text {
+    color: var(--flash-c);
+    animation: flash-quiet var(--flash-dur) linear forwards;
+  }
+  @keyframes flash-quiet {
+    0%, 70% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+}
+
+/* --- title screen ---
+ *
+ * An arcade attract screen. The name is set in the same face, weight and glow
+ * as the `Liquidated` flash — one display treatment in the whole game, used
+ * for the two moments that are meant to feel like an announcement.
+ */
+.title {
+  position: fixed; inset: 0;
+  /*
+   * Four rows: the name, a spacer, the menu, a smaller spacer.
+   *
+   * The name is pinned to the top by an `auto` first row. Moving it was the
+   * mistake in the version before this one: asked for the menu lower, three
+   * rows carried the whole block down, name included. Sharing the space
+   * beneath the name between two spacers, 0.7 against 1, drops the menu
+   * without the name following it.
+   *
+   * With the name pinned, the gap under it *is* the drop — there is no ratio
+   * that gives both a low menu and a tight gap, and the number below is where
+   * that trade was settled. Measured on a 390x844 phone:
+   *
+   *   ratio   gap   menu from centre
+   *   1.9     246   +119
+   *   1.4     219    +92
+   *   1.0     187    +61
+   *   0.7     154    +27      <- here
+   *   0.45    116    -11      <- crosses back above centre
+   *
+   * The size of that offset matters more than it looks. A first attempt at
+   * 1.45:1 shifted the menu 40 px on a 390x844 phone and was reported as
+   * looking untouched — around 5% of the viewport is under the threshold where
+   * a layout shift registers as deliberate.
+   *
+   * The upper spacer has a floor, so on a screen with nothing to share out the
+   * menu still cannot come up against the name; below that floor the ratio
+   * simply has nothing left to distribute.
+   *
+   * Everything stays in flow, which is the point. Pinning the name with
+   * `position: absolute` frees the menu to move too, and on a 1280x720 laptop
+   * it drew FREE PLAY straight through the wordmark — a 57 px overlap, because
+   * an out-of-flow name contributes no height to defend.
+   */
+  display: grid;
+  grid-template-rows:
+    auto
+    minmax(clamp(14px, 3.5vh, 34px), 0.7fr)
+    auto
+    1fr;
+  justify-items: center;
+  row-gap: 0;
+  padding: clamp(18px, 5vh, 48px) 16px;
+  text-align: center;
+  overflow: hidden;
+}
+/* The name stays at the top, where it was before the menu started moving. */
+.title > .title-top { grid-row: 1; }
+/*
+ * The tagline came off this screen on 7 Sep 2026 and the name moved up by its
+ * box, which was not the brief — nothing on the screen was to shift. So the
+ * box it left is reserved: a `<p>` at `clamp(10px, 2.6vw, 14px)` with
+ * `line-height: 1`, its browser-default `1em` top margin (which does not
+ * collapse through a grid item), and the `clamp(10px, 2vh, 18px)` bottom
+ * margin it carried. Three terms, and the same three the 3 Sep attempt at
+ * moving the tag established. Change the tag's old size here and nowhere
+ * else if it ever comes back.
+ */
+.title > .title-top {
+  padding-top: calc(2 * clamp(10px, 2.6vw, 14px) + clamp(10px, 2vh, 18px));
+}
+.title > .title-menu { grid-row: 3; margin: 0; }
+/*
+ * The panels are centred in everything below the name rather than following
+ * the menu down. The leaderboard is much taller than three menu items, and
+ * putting a tall panel low is how it ends up past the bottom of a fixed screen
+ * that does not scroll.
+ */
+.title > .signin,
+.title > .board { grid-row: 2 / 5; align-self: center; margin: 0; }
+/* Lifts the menu above the floor. Three children are excluded by name, and all
+   for the same reason: each is pinned to the viewport, and `position: relative`
+   drags it into the flow. The canvas would render at the top of the screen
+   instead of under everything, and the account corner landed centred beneath
+   the wordmark instead of in the corner — which is exactly what the mark would
+   do next, so it is named here before it can.
+
+   And `.page-overlay` is the fourth, found when the runs screen rendered
+   *inside* the menu with FREE PLAY drawn over the top of it. The overlay is
+   `position: fixed` at z-index 70 and is a child of `.title`, because the
+   account corner that opens it is — so this rule dragged it into the grid
+   flow. About, Terms and Privacy had the same fault on the title screen and
+   nobody had looked: in the game their parent is `.app`, where the rule does
+   not apply, and that is the screen they were built on. */
+.title > *:not(.gridfloor):not(.corner-account):not(.corner-logo):not(.page-overlay) {
+  position: relative; z-index: 1;
+}
+
+.title-name {
+  /* Sized so the name fills about 86% of the width, whatever its length: a
+     monospace advance is 0.6em, so 7 characters need 20.5vw where 16 needed 9.
+     The clamp ends scale with it — the cap used to bite at an 867px viewport
+     and still does.
+
+     The `vh` term is a second cap, for short landscape windows where width
+     alone says nothing about the room available. At 1280x500 the width rule
+     wanted 178px of type, the name's row grew to take it, and the menu was
+     pushed to 545px on a 500px screen — clipped, since this screen is fixed
+     and does not scroll, so LEADERBOARD simply could not be reached. 22vh
+     holds the whole menu on screen down to 480px of height while changing
+     nothing above ~810px, where the width cap governs anyway. */
+  font-size: clamp(43px, min(20.5vw, 22vh), 178px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--brand);
+  text-shadow: 0 0 28px color-mix(in oklab, var(--brand) 60%, transparent);
+  margin: 0;
+}
+
+.title-menu {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: clamp(8px, 1.6vh, 16px);
+  width: min(560px, 100%);
+}
+.title-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.6em 1fr;
+  align-items: baseline;
+  gap: 0 .3em;
+  width: 100%; padding: clamp(10px, 1.8vh, 16px) 14px;
+  border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.title-item.on { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.title-item-name {
+  font-size: clamp(20px, 5.4vw, 34px); font-weight: 700; letter-spacing: .06em;
+  color: #6d5153;
+}
+.title-item.on .title-item-name {
+  color: var(--brand);
+  text-shadow: 0 0 18px color-mix(in oklab, var(--brand) 55%, transparent);
+}
+.title-item-line { grid-column: 2; font-size: 12px; line-height: 1.5; }
+/* A door that is not open yet (FILL & GO, 14 Nov 2026): shown, dimmed, and pressing it does nothing. */
+.title-item.soon { opacity: .5; cursor: default; }
+.title-item.on .title-item-line { color: #c9a0a0; }
+/*
+ * A short window: four entries no longer fit under the name at 1280x500 —
+ * the fourth ended at 569 px on a 500 px screen, and this screen does not
+ * scroll. The name gives up height first (it is the biggest thing here and
+ * the least informative), then the rows lose their air and their tracking.
+ * Measured at 1280x500 after: the last entry ends at 408 px, and at
+ * 1280x720, above the query, at 677 px.
+ */
+@media (max-height: 620px) {
+  .title-name { font-size: clamp(43px, min(20.5vw, 14vh), 178px); }
+  .title-menu { gap: 2px; }
+  .title-item { padding: 5px 14px; }
+  .title-item-name { font-size: clamp(18px, 4vh, 26px); }
+  .title-item-line { line-height: 1.3; }
+}
+
+/*
+ * FLASH PERPS' hub, laid out as LIQ ARENA's lobby — 2 Nov 2026, on the owner's call. Three columns on one floor line:
+ * the market bottom left (the title's own menu items), the stage in the middle — the real $PUMP tape replayed, the
+ * market's numbers under it — and the panel bottom right with the switch and the green button. The same plate, cut
+ * corner, condensed name and enter key as the arena's panel, so the two lobbies read as one site.
+ */
+.ph {
+  --cod: "Avenir Next Condensed", "DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+  position: fixed; inset: 0; overflow-y: auto; display: flex; flex-direction: column;
+  background: radial-gradient(ellipse 60% 45% at 50% 40%, color-mix(in srgb, var(--brand) 9%, transparent) 0%, transparent 70%), #0b0608;
+}
+.ph > :not(.gridfloor):not(.corner-account):not(.corner-logo):not(.page-overlay):not(.fly-layer) { position: relative; z-index: 1; }
+.ph-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ph-body {
+  flex: 1 1 auto; min-height: 560px; display: grid;
+  grid-template-columns: minmax(290px, 350px) minmax(0, 1fr) minmax(340px, 400px);
+  grid-template-areas: 'menu stage panel';
+  align-items: end; gap: clamp(18px, 2.4vw, 44px);
+  padding: 56px clamp(20px, 2.6vw, 44px) 12px 4px; box-sizing: border-box;
+}
+.ph-menu { grid-area: menu; padding-bottom: 2px; }
+.ph-menu .title-menu { width: 100%; }
+.ph-menu .title-item { text-decoration: none; cursor: pointer; }
+.ph-menu .title-item.on { cursor: default; }
+.ph-menu .title-item-name { font-size: clamp(20px, 2vw, 28px); white-space: nowrap; }
+.ph-menu .title-item:not(.on):hover .title-item-name { color: color-mix(in oklab, var(--brand) 55%, #6d5153); }
+.ph-menu .title-item:not(.on):hover { background: color-mix(in oklab, var(--brand) 5%, transparent); }
+.ph-back { margin-top: clamp(10px, 3vh, 28px); }
+.ph-back .title-mark { opacity: .55; }
+
+/* The stage spans the row and is centred on the screen, as the arena's gun is; the modes and the panel sit below it. */
+.ph-stage {
+  grid-row: 1; grid-column: 1 / -1; justify-self: center; width: min(720px, 100%);
+  translate: calc((clamp(20px, 2.6vw, 44px) - 4px) / 2) 0;
+  align-self: start; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 6px;
+}
+.ph-rules { margin: 0; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.ph-window {
+  position: relative; width: 100%; height: clamp(170px, calc(58dvh - 200px), 440px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 95%, transparent);
+}
+.ph-chart { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ph-stats { width: min(400px, 100%); display: flex; flex-direction: column; gap: 8px; }
+.ph-stats-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 6px;
+  border-bottom: 1px solid; border-image: linear-gradient(90deg, color-mix(in srgb, var(--brand) 60%, transparent), transparent) 1;
+}
+.ph-stats-name {
+  font-family: var(--cod); font-stretch: condensed; font-weight: 700; font-size: 28px; line-height: 1; letter-spacing: .06em;
+  color: var(--brand); text-shadow: 0 0 18px color-mix(in srgb, var(--brand) 45%, transparent);
+}
+.ph-stats-head .mono { font-size: 10.5px; letter-spacing: .24em; color: var(--muted); }
+.ph-stats-grid { margin: 2px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 18px; }
+.ph-stats-grid div { display: flex; flex-direction: column; gap: 4px; }
+.ph-stats-grid dt { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
+.ph-stats-grid dd {
+  margin: 0; font-family: var(--cod); font-stretch: condensed; font-weight: 700; font-size: 24px; line-height: 1;
+  letter-spacing: .03em; color: var(--ink);
+}
+.ph-stats-grid dd { white-space: nowrap; } /* `FREE–$100` on one line */
+.ph-stats-grid dd small { font-size: .6em; color: var(--muted); margin-left: 2px; }
+
+/* The panel: a dark plate, its corner cut by the gradient, a brand stripe down its left and a hairline over its top. */
+.ph-panel {
+  grid-area: panel; position: relative; min-width: 0; display: flex; flex-direction: column; gap: 12px;
+  padding: 22px 24px; border-left: 3px solid var(--brand); text-align: left;
+  background: linear-gradient(225deg, transparent 0 17px, rgba(26, 13, 16, .94) 17px, rgba(13, 7, 9, .9));
+  animation: ph-in 240ms cubic-bezier(.2, .7, .2, 1);
+}
+.ph-panel::before {
+  content: ''; position: absolute; left: 0; top: 0; right: 24px; height: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 70%, transparent), transparent);
+}
+@keyframes ph-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.ph-panel-tag { margin: 0; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+.ph-panel-name {
+  margin: -4px 0 0; font-family: var(--cod); font-stretch: condensed; font-weight: 700; text-transform: uppercase;
+  font-size: clamp(40px, 3.8vw, 62px); line-height: .92; letter-spacing: .02em; color: var(--brand);
+  text-shadow: 0 0 26px color-mix(in srgb, var(--brand) 45%, transparent);
+}
+.ph-panel-blurb { margin: 0; font-size: 14px; line-height: 1.5; color: #d9c8ca; }
+.ph-runs { display: flex; width: 100%; box-sizing: border-box; }
+.ph-runs button { flex: 1; padding: 8px 6px; font-size: 11px; letter-spacing: .08em; }
+.ph-what { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.ph-err { margin: 0; font-size: 12px; line-height: 1.45; color: var(--brand); }
+/* Green, the go colour, with a cut corner and the enter key on it — the arena's button. */
+.ph-go {
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px; margin-top: 2px;
+  padding: 14px 20px; border: 0; cursor: pointer; background: var(--mint); color: #0b1a15;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  font-family: var(--cod); font-stretch: condensed; font-size: 21px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--mint) 35%, transparent));
+}
+.ph-go kbd {
+  font: 10px/1 Menlo, ui-monospace, monospace; letter-spacing: .06em; padding: 3px 6px; border-radius: 3px;
+  border: 1px solid currentColor; opacity: .6; text-transform: uppercase;
+}
+.ph-go:hover { background: color-mix(in srgb, var(--mint) 85%, #fff); }
+.ph-go:disabled { background: rgba(231, 214, 214, .08); color: var(--muted); cursor: default; box-shadow: none; }
+.ph-go:disabled:hover { background: rgba(231, 214, 214, .08); }
+.ph-go:focus-visible, .ph-runs button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ph-panel { animation: none; } }
+@media (min-width: 1500px) and (min-height: 880px) {
+  .ph-body { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr) minmax(400px, 460px); }
+  .ph-panel { gap: 14px; padding: 26px 28px; }
+  .ph-panel-blurb { font-size: 15px; }
+}
+/* A narrow window: the market, the stage, then the panel, one under another. */
+@media (max-width: 1080px) {
+  .ph-body {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: 'menu' 'stage' 'panel'; align-items: start;
+    min-height: 0; flex: 0 0 auto; padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px);
+  }
+  .ph-stage { grid-area: stage; width: 100%; translate: none; }
+  .ph-window { height: clamp(170px, 30vh, 320px); }
+  .ph-panel { justify-self: center; width: min(560px, 100%); box-sizing: border-box; }
+  .ph-menu .title-menu { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .ph-menu .title-menu > li { flex: 1; }
+  .ph-back { margin-top: 0; }
+  .ph-menu .title-item-line { display: none; }
+}
+/* A phone: the whole hub on one screen, the button above the fold (375x812). */
+@media (max-width: 480px) {
+  .ph-body { gap: 12px; }
+  .ph-window { height: 160px; }
+  .ph-stats-grid { gap: 8px 10px; }
+  .ph-stats-grid dt { font-size: 9px; letter-spacing: .12em; }
+  .ph-stats-grid dd { font-size: 18px; }
+  .ph-panel { gap: 10px; padding: 18px 18px; }
+  .ph-panel-name { font-size: 40px; }
+  .ph-rules { font-size: 10px; letter-spacing: .1em; }
+  .ph-go kbd { display: none; }
+}
+/*
+ * Every hub panel says the same amount — 4 Nov 2026, asked for: its name, one line of two at most, the stakes and the
+ * button, on a desktop too, so the four panels (FLASH PERPS, TOURNAMENT, CANDLES, UP/DOWN) are one size. The long
+ * blurbs stay in the markup for crawlers and screen readers.
+ */
+.ph-short { display: block; margin: 0; font-size: 15px; line-height: 1.45; color: var(--fg); }
+.ph-panel-blurb { display: none; }
+/*
+ * A phone, made plainer — 3 Nov 2026, asked for: the market's pill (which did nothing) and every caption go, BACK is
+ * a small link at the top, and the panel is its name, one line, the stakes and the button. PERPS keeps its chart and
+ * three numbers; PREDICTIONS its table without the bars and the chances. The desktop is untouched.
+ */
+@media (max-width: 480px) {
+  .ph-body { gap: 14px; padding-top: 56px; }
+  .ph-menu .title-menu > li:not(.ph-back) { display: none; }
+  .ph-back .title-item { padding: 2px 0; background: none; border: 0; box-shadow: none; }
+  .ph-back .title-item-name { font-size: 13px; letter-spacing: .14em; color: var(--muted); text-shadow: none; }
+  .ph-back .title-mark { font-size: 11px; opacity: .7; animation: none; }
+  .ph-rules, .ph-stats-head, .ph-stats-grid .ph-stat-extra, .ph-panel-tag, .ph-panel-blurb, .cd-board-note { display: none; }
+  .ph-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ph-panel-name { font-size: 34px; }
+  /* The panel stands at the foot of the screen, as CANDLES' always did, and the page does not scroll. */
+  .ph-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-bottom: 14px; }
+  .ph-panel { margin-top: auto; }
+  .ph-what { font-size: 12px; }
+  .cd-board { width: 100%; }
+  .cd-board td { font-size: 15px; padding-top: 5px; padding-bottom: 5px; }
+  .cd-board .cd-board-m { width: auto; }
+}
+
+/* The segmented switch, shared with About's tabs. */
+.hub-seg {
+  display: inline-flex; padding: 3px; gap: 3px; border-radius: 12px;
+  border: 1px solid color-mix(in oklab, var(--fg) 16%, transparent); background: color-mix(in oklab, var(--bg) 80%, transparent);
+}
+.hub-seg button {
+  background: none; border: 0; border-radius: 9px; padding: 9px 16px; cursor: pointer; font: inherit; font-size: 12px;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--muted); white-space: nowrap;
+}
+.hub-seg button:hover:not(:disabled):not(.on) { color: var(--fg); }
+.hub-seg button.on { background: color-mix(in oklab, var(--brand) 16%, transparent); color: var(--brand); }
+.hub-seg button:disabled { cursor: default; opacity: .45; }
+.hub-seg button i { font-style: normal; text-transform: none; letter-spacing: .04em; }
+.hub-seg button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* The marker blinks rather than sliding: a cabinet menu has no easing. */
+.title-mark {
+  grid-row: 1; align-self: center;
+  font-size: clamp(14px, 3.4vw, 20px);
+  color: var(--brand);
+  opacity: 0;
+}
+.title-item.on .title-mark { animation: title-blink 900ms steps(1, end) infinite; }
+@keyframes title-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .title-item.on .title-mark { animation: none; opacity: 1; }
+}
+
+/* --- feed badge ---
+ *
+ * A status light. It reads under the buttons, where the terms of the open
+ * trade used to be — those are already on the chart, as the entry line and
+ * the `liq` marker, and did not need saying twice.
+ */
+.feedbadge {
+  /* Three columns with equal flexible sides, so the dot sits exactly on the
+     centre line rather than the badge as a whole doing — the two labels are
+     different widths, which would put the dot off to one side. */
+  display: grid; grid-template-columns: 1fr auto 1fr;
+  align-items: center; gap: 7px; width: 100%;
+  font-size: 11px; letter-spacing: .02em; color: #6d5153;
+  pointer-events: none;
+}
+.feedbadge > :first-child { justify-self: end; }
+.feedbadge > :last-child { justify-self: start; }
+.feedbadge-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--brand) 70%, transparent);
+}
+/* Blinking is the heartbeat: a still dot means a still feed, which is why the
+   animation is on the live state only and not on the badge as a whole. */
+.feedbadge.live .feedbadge-dot {
+  background: var(--mint);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--mint) 70%, transparent);
+  animation: feed-pulse 1.6s ease-in-out infinite;
+}
+/* The two entry buttons, with room for a message floating between them. */
+.controls-row {
+  position: relative;
+  display: flex; gap: 10px; width: 100%;
+}
+.controls-block {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 3px 10px; border-radius: 999px;
+  background: color-mix(in oklab, var(--bg) 86%, transparent);
+  font-size: 12px; white-space: nowrap;
+  pointer-events: none;
+}
+
+@keyframes feed-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .18; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feedbadge.live .feedbadge-dot { animation: none; }
+}
+
+/* --- corner marks ---
+ *
+ * The logo and the mute switch, out of the panel and pinned to the viewport.
+ * Neither belongs among the numbers: one is the brand, the other a preference.
+ * The panel reserves side padding so its content clears them.
+ */
+.corner-logo, .corner-account { position: fixed; z-index: 7; }
+.corner-logo {
+  left: 18px; top: 11px;
+  /* A button now, not an ornament: it is the way back to the title screen.
+     Stripped of the ghost button's chrome, since the mark is the affordance
+     and a box around it would read as a second control. */
+  display: flex; padding: 0;
+  background: none; border: 0;
+}
+.corner-logo:hover { opacity: .8; }
+/* A corner that is a link home (CANDLES, the arena) wears no underline under the LIQ figure. */
+a.corner-logo, a.corner-logo:hover { text-decoration: none; }
+.corner-logo:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 6px; }
+/*
+ * The account corner replaced a bare mute button.
+ *
+ * One control rather than several: the screen has two buttons that matter,
+ * LONG and SHORT, and anything else competing for a corner takes attention
+ * from a position that is dying.
+ */
+.corner-account { right: 14px; top: 8px; }
+/*
+ * The corner is a mark rather than an action, so it opts out of the touch
+ * target `.ghost` now carries: it is pinned in a corner at the size of the
+ * wordmark opposite, and 44 px of height there would make the total a button
+ * sitting on the chart.
+ */
+.account-btn {
+  max-width: 42vw;
+  padding: 5px 10px; font-size: 11px; min-height: 0;
+}
+/*
+ * With a figure in it the corner is set at the mark's own size — 26 px, the
+ * `l` in the opposite corner — so the two corners carry the same weight and
+ * the number reads as a counter rather than as a label. The border and the
+ * padding shrink out of its way; the pill is still there, just quieter.
+ */
+.account-btn.account-coins {
+  padding: 1px 9px;
+  /*
+   * Regular weight, not 650. At 26px in the mono stack the figure already has
+   * all the presence it needs from its size and its colour, and bold made it
+   * shout across the screen at the `l` in the opposite corner — two corners
+   * competing rather than balancing.
+   */
+  font-size: 26px; font-weight: 400; line-height: 1.15;
+  /*
+   * Mint — the colour of `FLASH PERPS ARENA` on the title screen, and the only cool
+   * hue in the palette. The brand pink was tried first and lost: it is the
+   * mark, the barrier and SHORT, so the total read as one more warning rather
+   * than as something earned.
+   *
+   * Worth knowing that mint is also LONG's colour. The distance is what keeps
+   * them apart — this is a bare figure in a corner, LONG is a filled plate at
+   * the bottom of the screen — but if the two ever start reading as one thing,
+   * this is the one to move.
+   */
+  color: var(--mint);
+}
+.account-name {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.account-menu {
+  position: absolute; right: 0; top: calc(100% + 10px);
+  width: min(300px, calc(100vw - 28px));
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px;
+  background:
+    radial-gradient(120% 70% at 100% 0%, color-mix(in oklab, var(--mint) 9%, transparent), transparent 60%),
+    color-mix(in oklab, var(--panel) 94%, #000);
+  border: 1px solid color-mix(in oklab, var(--line) 80%, #fff 6%);
+  border-radius: 18px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .3);
+  font-size: 15px; line-height: 1.2;
+  /* A short phone screen scrolls the menu rather than clipping Sign out. */
+  max-height: calc(100dvh - 70px); overflow-y: auto;
+  /* Above the flash overlay, which sits at 60: this is the one thing that must
+     stay usable while the screen is announcing something. */
+  z-index: 61;
+  animation: am-in 140ms ease-out;
+}
+@keyframes am-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .account-menu { animation: none; } }
+/* The wallet: its own icon, its name, the short address. */
+.am-wallet { display: flex; align-items: center; gap: 12px; padding: 6px 6px 12px; text-align: left; }
+.am-wallet-icon { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+.am-wallet-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.am-wallet-name { font-size: 17px; font-weight: 700; color: #fff; }
+.am-wallet-addr { font-size: 12px; color: var(--muted); }
+/* The balance as a card, with the two money buttons side by side. */
+.am-balance {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 14px; margin-bottom: 6px; border-radius: 14px;
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--line);
+}
+.am-balance-k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.am-balance-v { font-size: 32px; font-weight: 700; color: var(--mint); line-height: 1.05; }
+.am-balance-liq { font-size: 13px; color: var(--brand); }
+.am-money { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 10px; }
+.am-money > :only-child { grid-column: 1 / -1; }
+.am-deposit, .am-withdraw {
+  padding: 11px 0; border-radius: 11px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.am-deposit { background: var(--mint); color: var(--bg); border: 0; box-shadow: 0 0 20px rgba(125, 240, 206, .22); }
+.am-deposit:hover { filter: brightness(1.06); }
+.am-withdraw { background: none; color: #e7d6d6; border: 1px solid var(--line); }
+.am-withdraw:hover { border-color: var(--mint); color: var(--mint); }
+/* Settings and pages, as rows. */
+.am-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 14px;
+  background: none; border: 0; border-radius: 10px;
+  padding: 10px 8px; cursor: pointer;
+  color: var(--fg); font: inherit; font-size: 15px; text-align: left;
+}
+.am-item:hover { background: rgba(255, 255, 255, .05); }
+.am-chev { color: var(--muted); font-size: 18px; line-height: 1; }
+.am-out { color: var(--brand); margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; padding-top: 12px; }
+.am-out:hover { background: color-mix(in oklab, var(--brand) 10%, transparent); }
+.am-out + .am-out { border-top: 0; margin-top: 0; }
+/* The sound switch. */
+.am-switch {
+  width: 36px; height: 20px; border-radius: 10px; padding: 2px; flex: none;
+  background: rgba(255, 255, 255, .12); transition: background 150ms;
+}
+.am-switch i { display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 150ms; }
+.am-switch.on { background: var(--mint); }
+.am-switch.on i { transform: translateX(16px); background: var(--bg); }
+
+/*
+ * The pages sit over everything, including a round in progress.
+ *
+ * Reading terms is not a thing to do mid-position, but blocking it would be
+ * worse: a player who wants to know what is stored about them should not have
+ * to abandon a run to find out.
+ */
+.page-overlay {
+  position: fixed; inset: 0; z-index: 70;
+  display: grid; place-items: center;
+  padding: 16px;
+  background: color-mix(in oklab, var(--bg) 88%, transparent);
+  overflow-y: auto;
+}
+.page { width: min(560px, 100%); max-height: min(86dvh, 760px); }
+.leaving { width: min(420px, 100%); }
+.leaving-row { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
+/*
+ * Staying is the wide, solid, mint one and leaving is the ghost beside it.
+ * The dialog exists because leaving is the expensive move, so the cheap one
+ * gets the weight — and mint is already the colour of a position going well.
+ */
+.leaving-stay {
+  flex: 1;
+  background: var(--mint); color: #06231b; border: 0;
+  font-size: 15px; font-weight: 700; padding: 12px;
+}
+.page-tabs { align-self: center; margin: 2px 0 4px; }
+.page-tabs button { padding: 7px 14px; font-size: 11px; }
+.page-body {
+  display: flex; flex-direction: column; gap: 14px;
+  overflow-y: auto;
+  text-align: left;
+  /* Dissolve at both ends rather than cut. The top would otherwise run into
+     the title's glow and stop on a hard edge, and the bottom would end
+     mid-sentence with nothing to say there is more — the fade is the only
+     scrollbar this design gets. */
+  mask-image: linear-gradient(180deg,
+    transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
+}
+.page-h {
+  margin: 0 0 4px; font-size: 13px; font-weight: 650; color: var(--fg);
+}
+.page-p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+
+/* --- sign-in: the gate in front of COIN RUN --------------------------------
+ *
+ * Laid out like the title menu rather than like a form on a web page: the
+ * screen it interrupts is an arcade attract screen, and a login that arrives
+ * in a different visual language reads as a different product.
+ */
+.signin {
+  z-index: 1;
+  margin: auto; width: min(420px, 100%);
+  /*
+   * Centred by name rather than by inheritance. This panel opens on the title
+   * screen, which centres its text, *and* over the game, which does not — so
+   * the same panel read centred in one place and left-aligned in the other.
+   * The runs rows pin their own columns either way; what moved was everything
+   * else on them.
+   */
+  text-align: center;
+  display: flex; flex-direction: column; gap: 12px;
+  /*
+   * Its own surface, not bare over the floor.
+   *
+   * The `back` button is a ghost — transparent with a near-black border — and
+   * over the grid's pink lines it was simply invisible, which made the only
+   * way off this screen a thing you had to know was there. The title screen's
+   * footer had the same problem and the same answer.
+   */
+  padding: 22px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.signin-title {
+  font-size: clamp(28px, 9vw, 44px); font-weight: 700; color: var(--brand);
+  text-shadow: 0 0 22px color-mix(in oklab, var(--brand) 55%, transparent);
+  margin: 0;
+}
+.signin-note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 0 6px; }
+/*
+ * Google's button is white with their own mark on it, which is what the
+ * player has been taught to look for everywhere else. Our mint version read
+ * as one of our own controls, and this is the one control on the screen that
+ * should not: it hands the player to somebody else, and looking like it does
+ * is the point.
+ */
+/*
+ * One row per wallet the browser announced, with the wallet's own icon.
+ *
+ * White-ish and neutral rather than mint, for the reason the Google button
+ * was: this is the control that hands the player to somebody else's software,
+ * and it should look like the ones they have pressed everywhere else rather
+ * than like one of ours. The icon is a data URI the extension supplied — the
+ * page still loads nothing from another host.
+ */
+.signin-wallet {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 52px; padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--fg);
+  font-size: 15px; font-weight: 650; text-align: left;
+  /* The mobile rows are anchors — they hand off to another app, and iOS is
+     far more willing to follow a link than to let script open one. So the
+     rule has to undo a link's own decoration. */
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.signin-wallet:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--mint) 45%, var(--line));
+  background: color-mix(in oklab, var(--mint) 7%, var(--surface));
+}
+.signin-wallet:disabled { opacity: .55; cursor: default; }
+.signin-wallet-mark {
+  width: 28px; height: 28px; flex: none; border-radius: 8px;
+  background: color-mix(in oklab, var(--fg) 8%, transparent);
+}
+/*
+ * A real logo, so no tinted plate under it — every one of these carries its
+ * own background, the way the chain marks do, and ours showing through the
+ * corners would read as a second frame. 28 px against the initial's 24: a
+ * letter is a stand-in and a mark is the thing itself.
+ */
+.signin-wallet-logo { background: none; object-fit: contain; }
+/* The stand-in when a wallet supplies no icon — ours, and not pretending to
+   be theirs. */
+.signin-wallet-initial {
+  display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; color: var(--muted);
+  background: color-mix(in oklab, var(--fg) 12%, transparent);
+}
+
+/* The rule between what this browser has and the way to reach what it has
+   not. A line rather than the word "or": there is nothing to read here. */
+.signin-or {
+  height: 1px; margin: 2px 0;
+  background: color-mix(in oklab, var(--line) 80%, transparent);
+}
+.signin-wallet-glyph { color: var(--muted); }
+/* A label and a quieter line under it, for the one row that needs to say what
+   it covers — the brands are the whole reason anybody would press it. */
+.signin-wallet-two { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.signin-wallet-two small {
+  font-size: 11px; font-weight: 500; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* The pairing code and the line above it. Centred, because while it is up it
+   is the only thing on the panel. */
+.signin-pair { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.signin-pair .signin-note { text-align: center; margin: 0; }
+/* White plate under the code: a QR needs its own contrast, and the panel is
+   nearly black. The radius keeps it from reading as a hole in the surface. */
+.qr {
+  border-radius: 12px; background: #fff; padding: 10px;
+  box-sizing: content-box; line-height: 0;
+}
+/*
+ * The second before the code exists.
+ *
+ * The screen opens on the press now, so this space is drawn empty for about a
+ * second while the relay hands over a pairing URI. White, it is a blank card
+ * the size of a phone screen and reads as something that failed to load; in
+ * the panel's own surface it reads as the place the code is about to be, which
+ * is what it is. It breathes so the wait is visibly a wait.
+ */
+.qr.waiting {
+  background: color-mix(in oklab, var(--fg) 6%, transparent);
+  animation: qr-wait 1400ms ease-in-out infinite;
+}
+@keyframes qr-wait { 0%, 100% { opacity: .5; } 50% { opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { .qr.waiting { animation: none; } }
+/* Back to the three rows. Set to the left of the panel rather than centred
+   with the rest, because it is a way out and not part of the instruction. */
+/*
+ * The way back is a corner mark, opposite the cross.
+ *
+ * It was `← Back` set inline above the code, which read as a link in the
+ * content and put a word where the other corner needs none. The two exits are
+ * a pair — one leaves this screen, one leaves the panel — so they are one
+ * control in two corners: same size, same colour, same hover. The word goes
+ * with the same argument the cross already won.
+ *
+ * A long arrow rather than a chevron, because at 15 px a chevron and the
+ * cross read as the same weight of mark and this one has to say *direction*.
+ */
+.panel-back {
+  position: absolute; top: 10px; left: 10px;
+  width: 30px; height: 30px; padding: 0;
+  display: grid; place-items: center;
+  background: none; border: 0; border-radius: 8px;
+  color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer;
+}
+.panel-back:hover { color: var(--fg); background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.panel-back:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* The line under the code, quieter than the one above it: that one says which
+   wallet, this one only says what to do with the picture. */
+.signin-pair-foot {
+  margin: 0; text-align: center; font-size: 12px; color: var(--muted);
+}
+
+/* The manual way to the same place, offered only when the automatic one may
+   not have been followed. Quiet: it is a fallback, not a second choice. */
+.signin-retry {
+  display: block; text-align: center;
+  padding: 4px 0; font-size: 13px; color: var(--muted);
+  border: 0; background: none; font-family: inherit; cursor: pointer;
+}
+.signin-retry:hover { color: var(--fg); }
+.signin-error { color: var(--brand); font-size: 13px; margin: 0; }
+.withdraw-stats { color: var(--mint); font-size: 13px; text-decoration: none; align-self: center; }
+.withdraw-stats:hover { text-decoration: underline; }
+
+/* --- signed in ------------------------------------------------------------
+ *
+ * The one moment in signing in that says yes, and it is worth a beat.
+ *
+ * The idiom is the emailed code's, which this replaced: the thing that was
+ * accepted lights mint and holds, and then the whole panel leaves from under
+ * it so the screen going is part of the same gesture rather than a cut.
+ */
+.signin-done {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 8px 0 4px;
+}
+/* The wallet's own mark, grown and haloed — the same object that was pressed,
+   confirming rather than a tick appearing from nowhere. */
+.signin-done-mark {
+  width: 52px; height: 52px; border-radius: 12px;
+  animation: done-mark 620ms cubic-bezier(.2, .8, .3, 1) both;
+}
+@keyframes done-mark {
+  0%   { transform: scale(.7); opacity: .4; box-shadow: 0 0 0 rgba(125, 240, 206, 0); }
+  60%  { transform: scale(1.08); opacity: 1; box-shadow: 0 0 26px rgba(125, 240, 206, .55); }
+  100% { transform: scale(1); opacity: 1; box-shadow: 0 0 16px rgba(125, 240, 206, .35); }
+}
+.signin-done-title {
+  margin: 0; font-size: 20px; font-weight: 700; color: var(--mint);
+  animation: done-in 400ms ease 120ms both;
+}
+.signin-done-addr {
+  margin: 0; font-size: 14px; color: var(--muted);
+  animation: done-in 400ms ease 220ms both;
+}
+@keyframes done-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; } }
+
+/*
+ * The panel leaves under the last 380 ms, so the hold and the exit are one
+ * movement. `:has` puts the rule on the panel while the state lives on the
+ * child, which is what stops this needing a second flag in React.
+ */
+/* Not the deposit and withdrawal windows: they reuse the done block to say how
+   a transfer went, and fading them left a blurred screen with nothing on it. */
+.signin:not(.deposit):has(.signin-done) {
+  animation: signin-leave 1400ms cubic-bezier(.4, 0, 1, 1) both;
+}
+@keyframes signin-leave {
+  0%, 73%  { opacity: 1; transform: scale(1); }
+  100%     { opacity: 0; transform: scale(.97); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The mint is the message; the growing and the lift are only how it
+     arrives. The panel still leaves, because otherwise it never does. */
+  .signin-done-mark, .signin-done-title, .signin-done-addr { animation: none; }
+  .signin:not(.deposit):has(.signin-done) { animation: signin-fade 300ms ease-in 1100ms both; }
+  @keyframes signin-fade { from { opacity: 1; } to { opacity: 0; } }
+}
+
+/* The panel needs room above for the cross to sit in without crowding the
+   title, and the cross needs a corner to sit in.
+
+   One class rather than one per panel: sign-in, About, Terms and Privacy all
+   close the same way and must keep closing the same way, and two rules that
+   have to stay identical are how they stop being identical. It was
+   `.signin-close` while only one panel had a cross. */
+.signin { position: relative; padding-top: 30px; }
+.panel-close {
+  position: absolute; top: 10px; right: 10px;
+  width: 30px; height: 30px; padding: 0;
+  display: grid; place-items: center;
+  background: none; border: 0; border-radius: 8px;
+  color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer;
+}
+.panel-close:hover { color: var(--fg); background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.panel-close:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/*
+ * The leaderboard shares the sign-in panel's surface, and for the same reason:
+ * a `ghost` back button over the grid floor's pink lines is invisible, and the
+ * only way off a screen must not be something you have to already know is
+ * there.
+ */
+.board {
+  position: relative; z-index: 1;
+  margin: auto; width: min(520px, 100%);
+  display: flex; flex-direction: column; gap: 12px;
+  /* Top-heavy so the close cross has a corner that is not the title's. It
+     belongs in this shorthand rather than in the shared `.panel-close` block
+     above: that block is declared earlier, so a `padding-top` there loses to
+     this shorthand at equal specificity and does nothing at all — the trap
+     this file has now recorded four times. */
+  padding: 30px 18px 22px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.board-title {
+  font-size: clamp(26px, 8vw, 40px); font-weight: 700; color: var(--brand);
+  text-shadow: 0 0 22px color-mix(in oklab, var(--brand) 55%, transparent);
+  margin: 0;
+}
+.board-note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 0 4px; }
+.board-empty { color: var(--muted); font-size: 14px; margin: 8px 0; }
+
+.board-list {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column;
+  /* A hundred rows since 14 Oct 2026: the list scrolls inside the panel, and
+     the viewer's own row sits under it in `.board-mine`, always in view. */
+  max-height: min(58dvh, 620px); overflow-y: auto; overscroll-behavior: contain;
+  /* It used to be capped at 46dvh and scroll, because fifty rows is a page
+     that grows without end. It is eleven rows at most now — ten and yours —
+     and the cap cut the eleventh in half on a phone, which is the one row the
+     player opened the screen to find. The overlay scrolls as a whole if a
+     short window needs it to. */
+}
+.board-row {
+  display: grid;
+  /* The rank column is fixed so the names line up whatever the position, and
+     the P&L column is fixed so the figures align on their last digit rather
+     than ragging against the longest handle. 3em rather than 2.2em since the
+     row under the ten carries a real place — 11 or 1234. */
+  grid-template-columns: 3em 1fr auto;
+  gap: 10px; align-items: baseline;
+  padding: 7px 8px; border-radius: 6px;
+}
+.board-row + .board-row { border-top: 1px solid var(--line); }
+.board-row.me { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+/* Your row under the ten: a wider seam than the rule between neighbours, so it
+   reads as "and here is you" rather than as eleventh. */
+.board-row.board-tail { margin-top: 6px; border-top: 1px dashed var(--line); }
+/*
+ * Each column is aligned by hand because the board sits inside `.title`,
+ * which centres its text — inherited, that put every handle on its own centre
+ * line and there was nothing for the eye to run down. Names left, figures
+ * right, rank against the names.
+ */
+/* Left, with the names, since 5 Sep 2026: rank and handle read as one label,
+   and only the figures stand against the right edge. */
+.board-rank { color: var(--muted); font-size: 13px; text-align: left; }
+.board-who {
+  font-size: 14px; color: var(--fg); text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.board-pnl { font-size: 14px; color: var(--muted); text-align: right; }
+.board-pnl.up { color: var(--mint); }
+.board-pnl.down { color: var(--brand); }
+/* The LIQ board: every figure is LIQ, in LIQ's own colour. */
+.board-pnl.board-liq { color: var(--brand); }
+.board-list.board-mine { max-height: none; overflow: visible; }
+
+/* --- runs: the one page where money happens --- */
+
+/*
+ * It scrolls inside itself, and that is measured rather than precautionary.
+ *
+ * The title screen it sits on does not scroll, and this panel carries the
+ * figures, the amount, three networks, an address and a warning — measured at
+ * 375x640 in its payment-screen days it came to 701 px in a 640 px viewport,
+ * hanging off both ends with the button below the fold. The primary action
+ * being unreachable is about as bad as a screen gets.
+ *
+ * `dvh` rather than `vh`, for the reason the game's own height uses it: on a
+ * phone `vh` resolves against the viewport with the address bar hidden, so the
+ * cap would be a toolbar too generous exactly when it is needed.
+ */
+.signin.runs { position: relative; max-height: calc(100dvh - 24px); overflow-y: auto; }
+
+/*
+ * What the wallet holds, on its own line under the amount — the thing every
+ * dapp shows and the question a payment screen otherwise leaves hanging.
+ * Label left, figure right, on the rule the account rows already use.
+ */
+.runs-balance {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 12px; margin: 10px 0 4px; padding: 9px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 13px; color: var(--muted);
+}
+.runs-balance b { font-size: 15px; font-weight: 650; color: var(--fg); }
+/* Too little for a run: the figure carries it, since it is the figure that is
+   the problem. */
+.runs-balance.warn b { color: var(--amber); }
+
+/* The quiet explanations: why the number is odd, and where to send from. */
+.pay-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+.pay-chains { display: flex; gap: 8px; margin: 14px 0 10px; flex-wrap: wrap; }
+
+/* One row per network, each one a purse rather than a tab: the mark, the name,
+   and what is in it, with the press spending it. Stacked rather than side by
+   side because the figure is the point and a figure needs room. */
+.pay-purse { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 10px; }
+/*
+ * A purse row is a row: mark, name, balance on one line.
+ *
+ * `.pay-chain` was built as a *tab* — a column, mark over name, three of them
+ * side by side — so reusing it here without turning the axis left every row
+ * stacked into three lines. It went unseen because the panel needs a wallet to
+ * reach; a stub is what finally showed it.
+ */
+.pay-purse .pay-chain {
+  width: 100%; flex-direction: row; align-items: center;
+  justify-content: flex-start; gap: 10px; padding: 12px 14px;
+}
+.pay-purse .pay-chain-name { flex: 1; text-align: left; }
+.pay-purse .pay-chain:disabled { opacity: .5; cursor: default; }
+/*
+ * The balance, named. A figure alone is a figure — this one is the player's
+ * own, in the wallet they connected, and the caption is what says so. Right
+ * aligned as a two-line block so the numbers line up down the column whatever
+ * the network is called.
+ */
+.pay-purse .pay-chain-bal {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+  line-height: 1.15;
+}
+.pay-purse .pay-chain-bal small {
+  font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--muted);
+}
+/*
+ * Below the price. Named rather than borrowing the global `.warn`, which is
+ * declared earlier and would win or lose on source order alone — the trap this
+ * stylesheet has recorded four times.
+ */
+.pay-purse .pay-chain-bal .pay-low { color: var(--brand); }
+.pay-purse-foot {
+  margin: 0 0 4px; text-align: center; font-size: 12px; color: var(--muted);
+}
+/*
+ * Each network in its own colour and its own mark, because the network is the
+ * one thing a player must get right and the only mistake here that costs real
+ * money. Three words in one colour made them a list; the mark is what they are
+ * actually matching against what their wallet shows.
+ */
+.pay-chain {
+  flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 10px 8px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: transparent; color: var(--muted);
+  font-size: 12px; letter-spacing: .02em; cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+/*
+ * 0.7 rather than 0.5. The marks carry their own backgrounds now that they are
+ * the brands' real ones, so half opacity took the whole tile down rather than
+ * just softening a glyph, and the unselected two turned to mud.
+ */
+.pay-chain svg { opacity: .7; transition: opacity 140ms ease; }
+.pay-chain:hover { color: var(--ink); }
+.pay-chain:hover svg { opacity: .9; }
+.pay-chain.on {
+  border-color: var(--chain);
+  color: var(--ink);
+  /* The wash is the brand colour at a whisper: enough to say which is picked
+     without a blue plate competing with LONG and SHORT elsewhere. */
+  background: color-mix(in oklab, var(--chain) 12%, transparent);
+  box-shadow: 0 0 18px color-mix(in oklab, var(--chain) 28%, transparent);
+}
+.pay-chain.on svg { opacity: 1; }
+
+/*
+ * The one thing to press. Full width and in the affirmative colour, like the
+ * collect button on the summary — same kind of control, same treatment.
+ */
+.btn.pay-done {
+  width: 100%; height: 52px; margin-top: 18px;
+  font-size: 16px;
+  border-color: transparent; background: var(--mint); color: #06231b;
+  box-shadow: 0 0 26px rgba(125, 240, 206, .28);
+}
+.btn.pay-done:hover:not(:disabled) { filter: brightness(1.08); }
+.btn.pay-done:disabled { opacity: .55; }
+
+/* The title screen's one error line: why COIN RUN did not open. */
+.title-payerr {
+  margin: 0 auto 10px;
+  max-width: 520px;
+  font-size: 13px;
+  color: var(--amber);
+  text-align: center;
+}
+
+/*
+ * Paying, on the sign-in panel's surface because it is the same kind of
+ * interruption: something is missing before you can play, and here is the one
+ * control that fixes it.
+ */
+.paygate .pay-chains { margin: 14px 0 4px; }
+.paygate .runs-balance { margin: 10px 0 2px; }
+/* The tick on a paid run: the shape of the sign-in mark, filled mint, since
+   there is no wallet icon to grow here — only the fact that it worked. */
+.paygate-tick {
+  display: grid; place-items: center;
+  background: color-mix(in oklab, var(--mint) 18%, transparent);
+  color: var(--mint); font-size: 26px; font-weight: 700;
+}
+
+/*
+ * Leverage picks — FREE RUN on the PUMP room only. A row of plain chips over
+ * the trade buttons: the chosen one in mint like LONG, the rest ghosted, so the
+ * choice reads at a glance without competing with the two plates below.
+ */
+.lev-picks {
+  flex-basis: 100%; display: flex; gap: 8px; justify-content: center;
+}
+.lev-pick {
+  flex: 1 1 0; max-width: 110px;
+  padding: 7px 0; border-radius: 8px;
+  font-size: 14px; font-weight: 700;
+  background: transparent; color: #c9a0a0;
+  border: 1px solid rgba(201, 160, 160, 0.35);
+  cursor: pointer;
+}
+.lev-pick.on { background: var(--mint); color: var(--bg); border-color: var(--mint); }
+.lev-pick:not(.on):hover { border-color: var(--mint); color: var(--mint); }
+
+/* ---------------------------------------------------------------------------
+ * Real-money COIN RUN — 12 Oct 2026: the header's pickers, the two corner
+ * balances, the deposit window and the coins that fly between them.
+ * ------------------------------------------------------------------------- */
+
+/* A header cell that is also a choice. The value is a button, the list drops
+   under it; the caret is the only hint that it opens, and stays quiet. */
+.cell.picker { position: relative; }
+.picker-btn {
+  background: none; border: 0; padding: 0; margin: 0;
+  color: inherit; cursor: pointer; line-height: inherit;
+  display: inline-flex; align-items: baseline; gap: 5px;
+}
+.picker-btn.locked { cursor: default; }
+.picker-caret { font-size: 11px; color: var(--muted); }
+.picker-btn.locked .picker-caret { visibility: hidden; }
+.picker-list {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 62;
+  display: flex; flex-direction: column; gap: 2px;
+  min-width: 96px; padding: 5px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .55);
+}
+.cell.mid .picker-list { left: 50%; transform: translateX(-50%); }
+.picker-opt {
+  background: none; border: 0; border-radius: 7px; cursor: pointer;
+  padding: 8px 12px; text-align: left; font-size: 16px; font-weight: 650; color: #e7d6d6;
+}
+.picker-opt:hover { background: rgba(255, 255, 255, .06); }
+.picker-opt.on { color: var(--mint); }
+
+
+/*
+ * The stake slider — 17 Oct 2026, chosen from seven tried side by side.
+ *
+ * `.stakedock` is the button row's width, one button's height (`--h`, the
+ * same clamp as `.btn`) and corner, hung 10 px above it, absolute inside
+ * `.controls` so it takes no height: the chart keeps every pixel. `top` is the
+ * controls' padding (30) less the gap (10) less `--h`. It fades and drops away
+ * while a trade is open, when the stake cannot change.
+ *
+ * One mint filament on a near-clear pane, glowing more as the stake grows
+ * (`--f`, 0..1 along the stops), and the stake written inside the thumb: a
+ * dark rounded square with a mint ring. The native thumb is a clear hit area
+ * the square's width (`--t`) under it, so the two centres agree.
+ */
+.stakedock {
+  /*
+   * `--pad` puts the square as close to the left and right edges at the ends
+   * of the track as it sits to the top and bottom: the square is 48 px inside
+   * a `--h - 2` px pane, and its edge is `--pad + 2` from the side.
+   */
+  --t: 52px; --h: clamp(52px, 9vh, 66px); --pad: max(0px, calc((var(--h) - 54px) / 2));
+  position: absolute; left: 0; right: 0; top: calc(20px - var(--h)); height: var(--h); z-index: 6;
+  border-radius: 10px; isolation: isolate;
+  border: 1px solid rgba(125, 240, 206, .14); background: rgba(125, 240, 206, .025);
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+.stakedock.away { opacity: 0; transform: translateY(6px); pointer-events: none; }
+.stakedock-inner { position: absolute; inset: 0; z-index: 2; }
+.stakedock input[type=range] {
+  /*
+   * The input is only the hit area and the keyboard: it fills the pane, and
+   * both its track and its thumb are clear. The line and the square are drawn
+   * by `.stake-line` and `.stake-thumb`, centred the same way, so they sit
+   * exactly mid-pane in every browser — WebKit on a phone does not place a
+   * native track where Chromium does, and here it sat a pixel low.
+   */
+  -webkit-appearance: none; appearance: none; display: block;
+  position: absolute; left: var(--pad); right: var(--pad); top: 0; height: 100%;
+  width: calc(100% - 2 * var(--pad)); margin: 0; background: transparent; cursor: grab; touch-action: pan-y;
+}
+.stakedock input[type=range]:active { cursor: grabbing; }
+.stakedock input[type=range]:focus { outline: none; }
+.stakedock input[type=range]:focus-visible ~ .stake-thumb { outline: 2px solid rgba(231, 214, 214, .5); outline-offset: 3px; }
+.stakedock input[type=range]::-webkit-slider-runnable-track { height: 100%; background: transparent; border: 0; }
+.stakedock input[type=range]::-moz-range-track { height: 100%; background: transparent; border: 0; }
+.stakedock input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: var(--t); height: 100%; background: transparent; border: 0;
+}
+.stakedock input[type=range]::-moz-range-thumb { width: var(--t); height: 100%; background: transparent; border: 0; }
+/* The filament, between the square's two end positions: mint up to the stake. */
+.stake-line {
+  position: absolute; top: 50%; height: 2px; transform: translateY(-50%); border-radius: 1px; pointer-events: none;
+  left: calc(var(--pad) + var(--t) / 2); right: calc(var(--pad) + var(--t) / 2);
+  background: linear-gradient(to right, #7df0ce 0 calc(var(--f) * 100%), rgba(125, 240, 206, .14) calc(var(--f) * 100%) 100%);
+  box-shadow: 0 0 calc(4px + var(--f) * 8px) rgba(125, 240, 206, calc(.35 + var(--f) * .45));
+}
+.stake-thumb {
+  position: absolute; top: 50%; pointer-events: none;
+  left: calc(var(--pad) + var(--t) / 2 + var(--f) * (100% - 2 * var(--pad) - var(--t)));
+  transform: translate(-50%, -50%);
+  /* A rounded square, the shape every control here is; a figure longer than `$100` widens it. */
+  min-width: 48px; height: 48px; padding: 0 5px; box-sizing: border-box; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  background: #12201c; border: 2px solid #7df0ce; color: #7df0ce;
+  font-size: 13px; font-weight: 700; letter-spacing: -.01em; text-shadow: 0 0 3px rgba(125, 240, 206, .35);
+  box-shadow: 0 0 calc(5px + var(--f) * 5px) rgba(125, 240, 206, calc(.25 + var(--f) * .2)),
+    inset 0 0 6px rgba(125, 240, 206, .2);
+  transition: transform 140ms ease-out;
+}
+.stakedock input[type=range]:active ~ .stake-thumb { transform: translate(-50%, -50%) scale(1.08); }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .stakedock, .stake-thumb { transition: none; }
+}
+
+/*
+ * The two corners are one pair — 13 Oct 2026: the mark and the LIQ total on
+ * the left, a `$` coin and the balance on the right, same size, same line.
+ * The mark stands in as LIQ's coin, so neither side needs a unit word.
+ */
+.corner-account { right: 18px; top: 11px; }
+.account-btn.account-usd {
+  display: inline-flex; align-items: center; gap: 0;
+  padding: 0; border: 0; background: none; box-shadow: none;
+  line-height: 1;
+}
+.account-btn.account-usd:hover { opacity: .8; background: none; }
+.coin-icon { color: var(--mint); font: inherit; }
+
+/* LIQ beside the mark in the left corner, at the mark's size, in the brand. */
+/* The mark is a `.ghost` button in the game, and `.ghost` carries a 44 px
+   touch target — which centred the LIQ figure 9 px below the balance
+   opposite. The corner opts out, as `.account-btn` already does. */
+.corner-logo { align-items: center; gap: 3px; min-height: 0; }
+.corner-liq { font-size: 26px; font-weight: 400; line-height: 1; color: var(--brand); }
+
+/* A coin landing nudges its corner, once per coin. */
+.corner-bump { animation: corner-bump 220ms ease-out; }
+@keyframes corner-bump { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .corner-bump { animation: none; } }
+
+/* The coins themselves: plain discs on a fixed layer above everything. */
+.fly-layer { position: fixed; inset: 0; pointer-events: none; z-index: 80; }
+.fly-coin {
+  position: absolute; left: -9px; top: -9px;
+  width: 18px; height: 18px; border-radius: 50%;
+  /* Invisible until its animation says otherwise, so a coin can never be seen
+     parked at the layer's origin in the top-left corner. */
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.fly-usd {
+  background: radial-gradient(circle at 35% 30%, #d9fff3, var(--mint) 55%, #3aa98a);
+  box-shadow: 0 0 12px rgba(125, 240, 206, .7);
+}
+.fly-liq {
+  background: radial-gradient(circle at 35% 30%, #ffe0e6, var(--brand) 55%, #b8405a);
+  box-shadow: 0 0 12px rgba(255, 111, 134, .7);
+}
+
+/* "deposit to trade" in place of LONG and SHORT, at their height: the reason
+   is also the way past it. Dark, ringed and lettered in mint, like the
+   slider's thumb above it. */
+.btn.deposit-plate {
+  width: 100%; background: #12201c; color: var(--mint);
+  border: 1px solid var(--mint); letter-spacing: .06em; text-transform: uppercase;
+  box-shadow: 0 0 12px rgba(125, 240, 206, .25), inset 0 0 8px rgba(125, 240, 206, .12);
+}
+.btn.deposit-plate:hover { filter: brightness(1.12); }
+
+/* The deposit window, after the reference: the wallet and network in one
+   card with the amount, presets under it, the wallet's holding, one button. */
+.deposit-overlay { display: grid; place-items: center; z-index: 72; }
+.signin.deposit { width: min(440px, calc(100vw - 32px)); padding: 26px 20px 20px; }
+/* Set as the leaderboard's heading — 14 Oct 2026. */
+.deposit-title { margin: 0 0 16px; text-align: center; }
+.deposit-card { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+/* With no wallet row and no choice of network, the amount field is the whole
+   card — a frame round one field reads as a box in a box. 14 Oct 2026. */
+.deposit-card:not(:has(.deposit-wallet)) { border: 0; }
+.deposit-card:not(:has(.deposit-wallet)) .deposit-amount { margin: 0; }
+/* With no headline above it the card would sit under the close cross. */
+.panel-close + .deposit-card { margin-top: 34px; }
+.deposit-wallet {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 14px; border-bottom: 1px solid var(--line);
+}
+.deposit-wallet-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.deposit-wallet-icon { width: 44px; height: 44px; border-radius: 11px; flex: none; }
+/* Left-aligned: the panel centres its text, which set the name in the middle
+   of the address's width rather than on its left edge. */
+.deposit-wallet-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+.deposit-wallet-name { font-size: 18px; font-weight: 700; color: #fff; }
+.deposit-wallet-addr { font-size: 14px; color: var(--muted); }
+.deposit-chains { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.deposit-chain {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 10px; font-size: 13px;
+  background: rgba(255, 255, 255, .05); color: #e7d6d6; border: 1px solid transparent; cursor: pointer;
+}
+.deposit-chain.on { border-color: var(--chain); }
+.deposit-amount {
+  display: flex; align-items: center; gap: 10px;
+  margin: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, .05);
+}
+.deposit-token { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: #fff; }
+.usdc-mark { width: 28px; height: 28px; flex: none; }
+.deposit-amount input {
+  flex: 1; min-width: 0; text-align: right;
+  background: none; border: 0; outline: 0; color: #fff; font-size: 26px;
+}
+.deposit-presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0 10px; }
+.deposit-preset {
+  padding: 10px 0; border-radius: 10px; font-size: 15px; cursor: pointer;
+  background: none; color: #e7d6d6; border: 1px solid var(--line);
+}
+.deposit-preset:hover:not(:disabled) { border-color: var(--mint); color: var(--mint); }
+.deposit-preset:disabled { opacity: .45; cursor: default; }
+.deposit-held { text-align: center; font-size: 13px; color: var(--muted); margin: 4px 0 14px; }
+/* Between the wallet sending and our watcher crediting: a spinner and words. */
+.deposit-wait { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 8px 18px; }
+.deposit-wait-title { margin: 6px 0 0; font-size: 18px; font-weight: 700; color: #fff; }
+.deposit-spinner {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 3px solid rgba(125, 240, 206, .18); border-top-color: var(--mint);
+  animation: deposit-spin .8s linear infinite;
+}
+.deposit-spinner.small { width: 14px; height: 14px; border-width: 2px; display: inline-block; vertical-align: -2px; margin-right: 8px; }
+@keyframes deposit-spin { to { transform: rotate(360deg); } }
+/* Reduced motion keeps the ring and drops the turning. */
+@media (prefers-reduced-motion: reduce) { .deposit-spinner { animation: none; border-top-color: var(--mint); } }
+
+/* The Phantom QR's confirmation code, under the code itself. */
+.signin-pair-code { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+.signin-pair-code b { font-size: 30px; letter-spacing: .25em; color: #fff; }
+.signin-pair-code small { font-size: 12px; }
+
+/*
+ * The public Stats page — 19 Oct 2026. The board's panel and title, then five
+ * figures as tiles: two columns, the last one (LIQ, the brand's own) spanning
+ * both so the odd tile closes the grid rather than hanging off it.
+ */
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stats-tile {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 14px 14px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: color-mix(in oklab, var(--bg) 70%, transparent);
+  min-width: 0;
+}
+.stats-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.stats-k { font-size: 11px; letter-spacing: .14em; color: var(--muted); }
+.stats-v { font-size: clamp(20px, 6.2vw, 30px); font-weight: 700; color: var(--ink); line-height: 1.1; overflow-wrap: anywhere; }
+.stats-tile.up .stats-v { color: var(--mint); }
+.stats-tile.down .stats-v { color: var(--red); }
+.stats-tile.liq .stats-v { color: var(--brand); text-shadow: 0 0 18px color-mix(in oklab, var(--brand) 45%, transparent); }
+
+/*
+ * Share a liquidation — test, 19 Oct 2026. The pill sits at the foot of the
+ * chart, just over the stake slider and under the thumb, once the flash has
+ * played — clear of the warning strips at the top. The card opens over the
+ * game.
+ */
+/* The plate in the stake slider's pane — same box, the brand's colour. */
+.stakedock.share-plate {
+  display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0; cursor: pointer;
+  color: var(--brand); font-size: 16px; letter-spacing: .03em;
+  border-color: color-mix(in oklab, var(--brand) 60%, transparent); background: rgba(255, 111, 134, .08);
+  box-shadow: 0 0 18px rgba(255, 111, 134, .28);
+  animation: plate-in .18s ease-out both;
+}
+.stakedock.share-plate:hover { background: rgba(255, 111, 134, .15); }
+.stakedock.share-plate.win {
+  color: var(--mint); border-color: color-mix(in oklab, var(--mint) 60%, transparent);
+  background: rgba(125, 240, 206, .07); box-shadow: 0 0 18px rgba(125, 240, 206, .25);
+}
+.stakedock.share-plate.win:hover { background: rgba(125, 240, 206, .14); }
+@keyframes plate-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .stakedock.share-plate { animation: none; } }
+.share-board { width: min(520px, calc(100vw - 32px)); max-height: none; text-align: center; padding-top: 44px; }
+.share-board .share-img { max-width: 100%; min-width: 0; }
+.share-img {
+  display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630;
+  border-radius: 12px; border: 1px solid var(--line); margin: 0 0 16px;
+  background: var(--panel);
+}
+.share-actions { display: flex; justify-content: center; gap: 30px; margin-top: 4px; }
+.share-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 9px;
+  color: var(--ink); text-decoration: none; font-size: 15px;
+}
+.share-ico {
+  width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center;
+  transition: transform .12s ease, filter .12s ease;
+}
+.share-ico svg { width: 100%; height: 100%; }
+.share-ico.x { background: #000; box-shadow: inset 0 0 0 1.5px #3a3a3a; }
+.share-ico.telegram { background: #2aabee; }
+.share-ico.telegram svg { width: 86%; height: 86%; transform: translateX(-1px); }
+.share-ico.facebook { background: #1877f2; }
+.share-btn:hover .share-ico { transform: scale(1.06); filter: brightness(1.08); }
+.share-btn.wait { opacity: .45; cursor: progress; }
+@media (max-height: 700px) { .share-img { width: auto; max-height: 52dvh; margin-inline: auto; } }
+
+/* Share to Earn — the header over the share card, and the Earn page. */
+.share-earn { display: flex; align-items: baseline; justify-content: center; gap: 12px; margin: 0 0 14px; }
+.share-earn .mono { color: var(--brand); font-size: 22px; font-weight: 700; text-shadow: 0 0 16px rgba(255, 111, 134, .45); }
+.share-learn { color: var(--mint); font-size: 14px; text-decoration: none; }
+.share-learn::after { content: ' →'; }
+.share-learn:hover { text-decoration: underline; }
+.earn { width: min(520px, 100%); max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; }
+/* The title screen does not scroll, so a tall panel scrolls inside itself. */
+.earn-lede { color: var(--ink); font-size: 15px; line-height: 1.55; text-align: center; margin: 4px 0 18px; }
+.earn-lede b { color: var(--mint); }
+.earn-invite { margin-bottom: 12px; }
+.earn-stats { margin-bottom: 6px; }
+.earn-signin { width: 100%; margin: 2px 0 8px; }
+.earn-h { color: var(--muted); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; margin: 22px 0 10px; }
+.earn-board { list-style: none; margin: 0; padding: 0; }
+.earn-board li { display: grid; grid-template-columns: 2.2em 1fr auto auto; gap: 12px; align-items: baseline; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.earn-rank { color: var(--muted); }
+.earn-inv { color: var(--muted); font-size: 12px; }
+.earn-fees { color: var(--mint); }
+.earn-note { color: var(--muted); font-size: 12.5px; line-height: 1.55; margin: 14px 0 0; }
+
+/* Where every fee goes, to scale: burn, the partner, the team. */
+.earn-split { display: flex; gap: 4px; height: 58px; margin: 2px 0 6px; }
+.earn-seg {
+  flex-basis: 0; min-width: 0; border-radius: 10px; padding: 7px 9px;
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden;
+}
+.earn-seg b { font-size: 17px; line-height: 1; }
+.earn-seg span { font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.earn-seg.burn { background: color-mix(in oklab, var(--brand) 22%, var(--panel)); color: var(--brand); }
+.earn-seg.you { background: var(--mint); color: #0d1f1a; }
+.earn-seg.team { background: color-mix(in oklab, var(--ink) 10%, var(--panel)); color: var(--ink); }
+.earn-split-note { color: var(--muted); font-size: 12px; text-align: center; margin: 0 0 16px; }
+.earn-seg.house { background: color-mix(in oklab, var(--ink) 10%, var(--panel)); color: var(--ink); }
+/* On a phone: the square that is attached, one Share button, and the links below it. */
+.share-img.square { aspect-ratio: 1 / 1; max-height: 46dvh; width: auto; margin-inline: auto; }
+.share-main { width: 100%; height: 50px; border: 0; border-radius: 12px; background: var(--brand); color: #2a0a10; font-weight: 700; font-size: 17px; }
+.share-main:disabled { opacity: .5; }
+.share-or { color: var(--muted); font-size: 12px; margin: 12px 0 8px; }
+.share-actions.small { gap: 22px; }
+.share-actions.small .share-ico { width: 44px; height: 44px; }
+.share-actions.small .share-btn { font-size: 13px; gap: 6px; }
+
+/* Win sparks — the test-confetti trial. Over the flash, under the flying coins. */
+.confetti { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 65; pointer-events: none; }
+
+/* --- the fly: liq.fun/fly, a fruit fly brain trading live (22 Oct 2026) --- */
+/* One screen, like FREE RUN: the page never scrolls; the head is behind it all. */
+html:has(.fly-page), body:has(.fly-page) { height: 100%; overflow: hidden; }
+.fly-head { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 0; display: block; opacity: .9; }
+.fly-page {
+  position: fixed; inset: 0; z-index: 1; height: 100dvh; display: flex; flex-direction: column;
+  max-width: 900px; margin: 0 auto; padding: 10px 16px 14px; box-sizing: border-box;
+}
+/* The mark and the menu sit in the screen's own corners, as on a phone, not at the column's edges. */
+.fly-top {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  margin: 0 calc(50% - 50vw); padding: 0 16px;
+}
+.fly-home { display: inline-flex; justify-self: start; }
+/* The name is off the screen on the owner's call — the corners and the head say
+   whose page it is — and kept for screen readers and crawlers. */
+.fly-title {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+.fly-live { display: flex; justify-content: center; margin-top: 10px; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .14em; color: var(--muted); }
+.fly-live i { width: 9px; height: 9px; border-radius: 50%; background: var(--brand); }
+.fly-live.on { color: var(--mint); }
+.fly-live.on i { background: var(--mint); box-shadow: 0 0 10px var(--mint); animation: fly-beat 1.2s ease-in-out infinite; }
+@keyframes fly-beat { 50% { opacity: .35; } }
+.fly-stats { display: flex; justify-content: center; gap: 4px 18px; flex-wrap: wrap; margin: 10px 0 4px; }
+.fly-stats div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fly-stats span { font-size: 10px; letter-spacing: .16em; color: var(--muted); }
+.fly-stats b { font-size: clamp(14px, 3.9vw, 20px); color: var(--ink); text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
+.fly-stage { position: relative; flex: 1; min-height: 160px; margin: 0 -16px; }
+/* Readable over the head: a dark wash under the text, not a panel. */
+.fly-dock {
+  position: relative; margin: 0 -16px -14px; padding: 18px 16px 14px; text-align: center;
+  background: linear-gradient(rgba(10, 6, 7, 0), rgba(10, 6, 7, .78) 40%, rgba(10, 6, 7, .92));
+}
+.fly-read { display: flex; justify-content: center; gap: 16px; font-size: 12px; letter-spacing: .1em; }
+.fly-read span:not(.up):not(.down) { color: var(--ink); }
+.fly-verdict { margin: 8px 0 6px; font-size: 16px; }
+.fly-trades { list-style: none; display: flex; justify-content: center; gap: 14px; margin: 0 0 10px; padding: 0; font-size: 13px; }
+.fly-trades li { white-space: nowrap; }
+.fly-howbtn {
+  background: rgba(26, 11, 10, .7); color: var(--ink); border: 1px solid var(--line); border-radius: 999px;
+  padding: 7px 16px; font-size: 12px; letter-spacing: .14em; cursor: pointer;
+}
+.fly-howbtn:hover { border-color: var(--brand); }
+.fly-sheet-back {
+  position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center;
+  background: rgba(8, 4, 5, .72); padding: 16px;
+}
+.fly-sheet {
+  position: relative; max-width: 560px; width: 100%; max-height: calc(100dvh - 32px); overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 20px 16px;
+}
+.fly-sheet h2 { font-size: 14px; letter-spacing: .14em; color: var(--brand); margin: 0 0 12px; font-weight: 400; }
+.fly-sheet p { line-height: 1.55; margin: 0 0 10px; color: var(--ink); font-size: 14px; }
+.fly-sheet p.muted { color: var(--muted); font-size: 12px; margin: 0; }
+.fly-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+.fly-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.fly-legend i { width: 9px; height: 9px; border-radius: 50%; }
+@media (prefers-reduced-motion: reduce) {
+  .fly-live.on i { animation: none; }
+}
+
+
+/* LIQ ARENA on a phone or tablet: not let in, told where to play. */
+.arena-gate {
+  min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box;
+  background: var(--bg); color: var(--ink);
+}
+.arena-gate-card {
+  width: min(420px, 100%); box-sizing: border-box; padding: 30px 26px 28px; text-align: left;
+  border: 1px solid color-mix(in oklab, var(--brand) 22%, transparent); border-top: 3px solid var(--brand);
+  background: color-mix(in oklab, var(--bg) 70%, #000);
+}
+.arena-gate-tag { margin: 0 0 22px; font-size: 12px; letter-spacing: .32em; color: var(--brand); }
+.arena-gate-head {
+  margin: 0 0 18px; font-size: clamp(28px, 8.4vw, 36px); line-height: 1.1; font-weight: 700; text-transform: uppercase; letter-spacing: .02em;
+  color: var(--ink);
+}
+.arena-gate-text { margin: 0 0 16px; font-size: 16px; line-height: 1.5; color: var(--ink); }
+.arena-gate-hint { margin: 0 0 18px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.arena-gate-links { display: flex; flex-direction: column; gap: 10px; }
+.arena-gate-links a {
+  display: flex; justify-content: space-between; align-items: center; padding: 15px 18px; text-decoration: none;
+  font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink);
+  border: 1px solid color-mix(in oklab, var(--ink) 18%, transparent);
+}
+.arena-gate-links a.primary { background: var(--brand); border-color: var(--brand); color: #1a0b0a; font-weight: 700; }
+.arena-gate-links a:active { filter: brightness(.92); }
+
+/*
+ * CANDLES — 3 Nov 2026. The hub is the perps hub's frame (`.ph`) with the table on its stage; the game is the trading
+ * game's own (`.app`): a strip of what each streak pays where the header was, the bar-by-bar chart, and at the foot
+ * the stake, the ten calls and the button.
+ */
+.cd-hub .ph-stage { gap: 12px; }
+.cd-board { width: min(380px, 100%); border-collapse: collapse; }
+.cd-board th { font-weight: 400; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 0 0 6px; }
+.cd-board th:nth-child(n+2), .cd-board td:nth-child(n+2) { text-align: right; }
+.cd-board td {
+  padding: 5px 0; border-top: 1px solid rgba(231, 214, 214, .07);
+  font-family: var(--cod); font-stretch: condensed; font-weight: 700; font-size: 20px; line-height: 1; color: var(--ink);
+}
+.cd-board td.mono { font-family: Menlo, ui-monospace, monospace; font-weight: 400; font-size: 11px; color: var(--muted); }
+.cd-board-k { width: 22%; color: var(--muted); }
+.cd-board-m { position: relative; color: var(--mint); }
+.cd-board-bar {
+  display: inline-block; vertical-align: middle; height: 6px; width: calc(var(--w) * .6); margin-right: 8px; border-radius: 3px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--mint) 25%, transparent), var(--mint));
+}
+/* All ten in the table's own mint, lit — it was ours until 4 Nov 2026, on the owner's call. */
+.cd-board tr.top td { color: var(--mint); text-shadow: 0 0 16px color-mix(in srgb, var(--mint) 45%, transparent); }
+.cd-board-note { margin: 0; width: min(380px, 100%); font-size: 12px; line-height: 1.5; color: var(--muted); }
+
+
+/*
+ * The game: the ten calls, one row the width of the button under them — 4 Nov 2026, in UP/DOWN's window chips' dress,
+ * asked for: a dark chip with a hairline in the call's colour, its number small over its arrow. A candle played fills
+ * its chip as a chosen window is filled, mint with ✓ or ours with ✗; the one being played blinks.
+ */
+.cd-calls { --gap: 6px; position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: var(--gap); width: 100%; }
+.cd-call {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 6px 0 5px; min-width: 0; border-radius: 8px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--c) 32%, rgba(231, 214, 214, .1)); background: rgba(11, 6, 8, .7); color: var(--c);
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease, opacity 200ms ease;
+}
+.cd-call.g { --c: var(--mint); }
+.cd-call.r { --c: var(--brand); }
+.cd-call:not(:disabled):hover { background: color-mix(in srgb, var(--c) 10%, rgba(26, 13, 16, .9)); border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+.cd-call:disabled { cursor: default; }
+.cd-call-no { font-size: 9px; line-height: 1; color: var(--muted); letter-spacing: .04em; }
+.cd-call-mark { font-size: 13px; line-height: 1; }
+/* What reaching the candle pays, under its arrow; the next one the streak would reach is lit. */
+.cd-call-x { font-size: 9px; line-height: 1; color: var(--muted); letter-spacing: -.02em; white-space: nowrap; }
+.cd-call.due .cd-call-x { color: var(--mint); text-shadow: 0 0 8px color-mix(in srgb, var(--mint) 60%, transparent); font-weight: 700; }
+.cd-call.hit .cd-call-x, .cd-call.miss .cd-call-x { color: #0b0608; text-shadow: none; }
+.cd-status.gone { opacity: 0; pointer-events: none; transition: opacity 260ms ease; }
+.cd-call.hit, .cd-call.miss { border-color: transparent; }
+.cd-call.hit { background: var(--mint); box-shadow: 0 0 14px color-mix(in srgb, var(--mint) 35%, transparent); }
+.cd-call.miss { background: var(--brand); box-shadow: 0 0 14px color-mix(in srgb, var(--brand) 40%, transparent); }
+.cd-call.hit .cd-call-mark, .cd-call.miss .cd-call-mark, .cd-call.hit .cd-call-no, .cd-call.miss .cd-call-no { color: #0b0608; }
+.cd-call.dead { opacity: .3; }
+/*
+ * The candle being played now blinks in its own colour; the first one, before it opens, breathes more slowly — `soon`, not
+ * `next`: a global `.next` (the tournament break's line) gave that chip an 8 px top margin and a 13 px font, which grew
+ * the whole row by 8 px while the game waited for candle 1 (4 Nov 2026, reported as the tiles growing on PREDICT).
+ */
+.cd-call.live { opacity: 1; border-color: var(--c); animation: cd-live 0.9s ease-in-out infinite; }
+.cd-call.soon { opacity: 1; animation: cd-next 1.6s ease-in-out infinite; }
+@keyframes cd-live {
+  0%, 100% { background: rgba(11, 6, 8, .7); box-shadow: 0 0 0 transparent; }
+  50% { background: color-mix(in srgb, var(--c) 26%, rgba(11, 6, 8, .7)); box-shadow: 0 0 16px color-mix(in srgb, var(--c) 60%, transparent); }
+}
+@keyframes cd-next {
+  0%, 100% { border-color: color-mix(in srgb, var(--c) 32%, rgba(231, 214, 214, .1)); box-shadow: 0 0 0 transparent; }
+  50% { border-color: var(--c); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 45%, transparent); }
+}
+.cd-controls .cd-play, .cd-controls .cd-status { flex: 1 1 100%; }
+.cd-status {
+  cursor: default; border-color: color-mix(in srgb, var(--mint) 55%, transparent); background: rgba(11, 6, 8, .82);
+  color: var(--mint); font-size: 15px; letter-spacing: .06em; text-transform: uppercase;
+}
+.cd-status-next { font-size: 11px; color: var(--muted); letter-spacing: .04em; text-transform: none; }
+@media (max-width: 480px) {
+  /* A phone: one row of ten, taller than wide, the number over the arrow. */
+  .cd-calls { --gap: 3px; }
+  .cd-call { gap: 4px; padding: 8px 0 7px; border-radius: 6px; }
+  .cd-call-x { font-size: 8.5px; letter-spacing: -.05em; }
+          .cd-board td { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cd-call { transition: none; }
+  .cd-call.live, .cd-call.soon { animation: none; border-color: var(--c); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent); }
+  .cd-call.live { background: color-mix(in srgb, var(--c) 22%, rgba(11, 6, 8, .7)); }
+}
+
+/* UP/DOWN — 4 Nov 2026, a FREE prototype: the windows and the stake over UP and DOWN. */
+.ud-windows { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.ud-window {
+  padding: 8px 0; border-radius: 8px; border: 1px solid rgba(231, 214, 214, .14); background: rgba(11, 6, 8, .7);
+  color: var(--muted); font-size: 13px; cursor: pointer; transition: background 120ms ease, color 120ms ease;
+}
+.ud-window:hover { color: var(--ink); background: rgba(26, 13, 16, .9); }
+.ud-window.on { color: #0b0608; background: var(--ink); border-color: var(--ink); box-shadow: 0 0 14px rgba(242, 230, 230, .25); }
+.ud-controls { gap: 10px; }
+/* The stake slider sits in the flow in both PREDICTIONS games, between the picks and the button, rather than hung over the chart. */
+.ud-controls .stakedock, .cd-controls .stakedock { position: relative; top: auto; left: auto; right: auto; width: 100%; box-sizing: border-box; flex: 1 1 100%; }
+.ud-hub-stage { gap: 16px; align-items: center; }
+.ud-hub-pay { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ud-hub-pay b {
+  font-family: var(--cod); font-stretch: condensed; font-weight: 700; font-size: clamp(64px, 9vw, 120px); line-height: .9;
+  color: var(--mint); text-shadow: 0 0 28px color-mix(in srgb, var(--mint) 45%, transparent);
+}
+.ud-hub-pay span { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.ud-hub-windows { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.ud-hub-windows span { padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(231, 214, 214, .14); color: var(--ink); font-size: 12px; }
+/* PREDICTIONS on a phone: its two products stay as tabs (the hub's phone rule hides the menu's items). */
+@media (max-width: 480px) {
+  .ph .ph-menu .title-menu { flex-direction: row; flex-wrap: wrap; }
+  .ph .ph-menu .title-menu > li:not(.ph-back) { display: block; flex: 1 1 0; }
+  .ph .ph-menu .title-menu > li.ph-back { flex: 1 1 100%; order: -1; }
+  .ph .ph-menu .title-item:not(.ph-back .title-item) { padding: 8px 6px; justify-content: center; }
+  /* The tabs keep the desktop's blinking ▶ on the chosen one, in front of its name; the others leave its room empty. */
+  .ph .ph-menu li:not(.ph-back) .title-item { flex-direction: row; align-items: center; gap: 6px; }
+  .ph .ph-menu li:not(.ph-back) .title-mark { position: static; font-size: 10px; opacity: 0; }
+  .ph .ph-menu li:not(.ph-back) .title-item.on .title-mark { opacity: 1; }
+  .ph .ph-menu li:not(.ph-back) .title-item-name { font-size: 16px; }
+  .ud-window { padding: 7px 0; font-size: 12px; }
+  .ud-windows { gap: 4px; }
+    .ud-controls .controls-block { font-size: 10px; padding: 3px 6px; }
+}
+
+
+/* --- ARENA, FLASH PERPS player against player (9 Nov 2026) --- */
+.ma-hud {
+  position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 3;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 14px; border-radius: 10px; text-align: center; pointer-events: none;
+  background: rgba(26, 11, 10, .78); border: 1px solid rgba(231, 214, 214, .1);
+  font-size: 12px; color: var(--muted); white-space: nowrap;
+}
+.ma-hud b { color: var(--ink); font-weight: 700; }
+.ma-hud .ma-lev { color: var(--brand); text-shadow: 0 0 10px rgba(255, 111, 134, .5); }
+.ma-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ma-bal { color: var(--ink); text-align: right; min-width: 64px; }
+.ma-fracs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ma-overlay { z-index: 40; background: rgba(12, 5, 5, .72); backdrop-filter: blur(3px); }
+.ma-card { width: min(520px, 100%); text-align: center; display: flex; flex-direction: column; gap: 12px; padding: 26px 26px 22px; }
+.ma-tag { margin: 0; font-size: 11px; letter-spacing: .14em; color: var(--muted); }
+.ma-big {
+  margin: 0 !important; font-family: var(--mono, Menlo, monospace); font-size: 46px !important; letter-spacing: .08em;
+  color: var(--mint); text-shadow: 0 0 22px rgba(125, 240, 206, .45);
+}
+.ma-big.ma-out { color: var(--brand); text-shadow: 0 0 22px rgba(255, 111, 134, .5); }
+.ma-line { margin: 0 !important; color: var(--ink); }
+.ma-liq-earned { color: var(--brand); text-shadow: 0 0 14px rgba(255, 111, 134, .45); }
+.ma-note { margin: 0 !important; color: var(--muted); font-size: 13px; }
+.ma-ghost { padding: 10px 18px; }
+.ma-card .ph-go { align-self: stretch; justify-content: center; }
+@media (max-width: 720px) {
+  .ma-hud { top: 48px; padding: 6px 10px; font-size: 11px; }
+  .ma-bal { min-width: 0; text-align: left; }
+  .ma-big { font-size: 36px !important; }
+  .ma-card { padding: 20px 18px 18px; gap: 10px; }
+}
+.ma-nextbar {
+  position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 30;
+  padding: 8px 12px; border-radius: 10px; background: rgba(26, 11, 10, .9); border: 1px solid rgba(231, 214, 214, .14);
+  max-width: calc(100vw - 24px);
+}
+@media (max-width: 720px) { .ma-nextbar { bottom: 160px; } }
+.ma-nextbar { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); }
+.ma-nextbar .ph-go { padding: 8px 16px; font-size: 13px; }
+/* ARENA's lobby is the hub's page (12 Nov 2026): the clock to the next match where the page's big figure stands,
+   what is on now under it, and under the panel's button the word that a player is in. */
+.ma-lobby-clock b { font-family: var(--mono, Menlo, monospace); font-stretch: normal; font-size: clamp(56px, 8vw, 104px); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.ma-lobby-clock span { text-align: center; }
+.ma-lobby-line { margin: 0; font-size: 12px; color: var(--muted); text-align: center; }
+.ma-lobby-line b { color: var(--ink); }
+.ma-lobby-in { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.ma-lobby-in p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--mint); }
+/* ARENA, 9 Nov 2026: the HUD is one row — leverage, clock, balance — and the break shows the room's standing. */
+.ma-hud { flex-direction: row; gap: 16px; font-size: 15px; padding: 7px 16px; }
+.ma-hud .warn { color: var(--amber); }
+.ma-break-head { font-size: 16px; letter-spacing: .12em; color: var(--ink); }
+.ma-break-sub { margin-top: 4px !important; }
+.ma-break-sub b { color: var(--ink); }
+.ma-break-list { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 3px; text-align: left; }
+.ma-break-list li { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; padding: 5px 8px; border-radius: 6px; background: rgba(231, 214, 214, .04); }
+.ma-break-list li.me { background: rgba(125, 240, 206, .1); color: var(--ink); }
+.ma-break-list li.out .ma-name, .ma-break-list li.out .ma-bal { opacity: .5; }
+/* Out is liquidated, and written so, in the brand's red (13 Nov 2026, asked for in place of a white `out`). */
+.ma-break-place.ma-liq { color: var(--brand); font-weight: 700; letter-spacing: .06em; text-shadow: 0 0 10px rgba(255, 111, 134, .6); }
+.ma-break-place { color: var(--ink); }
+.ma-break-next { color: var(--ink); font-size: 11.5px; }
+@media (max-width: 720px) {
+  .ma-hud { gap: 12px; font-size: 13px; padding: 5px 12px; }
+}
+/* ARENA: the break and the end as popups (9 Nov 2026). */
+.ma-popup { background: rgba(12, 5, 5, .55); backdrop-filter: blur(2px); }
+/* One size, whichever tab is open, whoever is in the room (13 Nov 2026, asked for): the bodies share what the head,
+   the tabs and the next line leave, and a list that outgrows it scrolls inside itself. */
+.ma-break-card { --px: 26px; padding-inline: var(--px); width: min(460px, 100%); gap: 8px; height: min(520px, calc(100dvh - 40px)); max-height: none; overflow: hidden; }
+@media (max-width: 720px) { .ma-break-card { --px: 18px; } }
+/* The tabs are the top edge of the window and share it between them, half each (13 Nov 2026, asked for). */
+.ma-break-card:has(> .ma-tabs) { padding-top: 0; }
+.ma-break-card .ma-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0 calc(-1 * var(--px)) 6px; }
+.ma-break-card .ma-tabs button {
+  border: 0; border-bottom: 2px solid rgba(231, 214, 214, .12); border-radius: 0; padding: 13px 0 11px; font-size: 12px;
+  background: rgba(231, 214, 214, .04); letter-spacing: .14em;
+}
+.ma-break-card .ma-tabs button + button { border-left: 1px solid rgba(231, 214, 214, .1); }
+.ma-break-card .ma-tabs button.on { color: var(--ink); background: rgba(231, 214, 214, .1); border-bottom-color: var(--brand); }
+.ma-break-card .ma-standings, .ma-break-card .ma-chat { flex: 1 1 0; min-height: 0; }
+/* No scrolling anywhere on this card, on a phone or on a desktop (13 Nov 2026, asked for): the room's rows share the
+   height there is, shrinking with it, and the chat list keeps its own scroll. */
+.ma-break-card .ma-standings { overflow: hidden; display: flex; flex-direction: column; }
+.ma-break-card .ma-standings .ma-break-list { flex: 1 1 0; min-height: 0; margin: 6px 0 0; gap: 2px; }
+.ma-break-card .ma-break-list li { flex: 1 1 0; min-height: 0; max-height: 36px; padding-top: 0; padding-bottom: 0; grid-template-rows: minmax(0, 1fr); }
+.ma-break-card .ma-break-list li .ma-face { height: 100%; max-height: 22px; width: auto; aspect-ratio: 1; }
+.ma-break-card .ma-break-list li.ma-room-wait { flex: none; padding: 2px 8px; }
+@media (max-height: 700px) {
+  .ma-break-card { --px: 14px; padding-block: 14px 12px; gap: 5px; }
+  .ma-break-card .ma-tabs button { padding: 10px 0 8px; }
+  .ma-break-card .ma-break-head, .ma-break-clock b { font-size: 15px; }
+}
+.ma-break-card .ma-chat-list { flex: 1 1 0; height: auto; min-height: 0; }
+.ma-standings-title { margin: 6px 0 0 !important; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.ma-standings .ma-break-list { margin: 6px 0 0; }
+.ma-break-card .ma-break-head { font-size: 18px; letter-spacing: .12em; color: var(--ink); margin: 0 !important; }
+.ma-break-card .ma-break-sub { margin: 0 !important; font-size: 12px; color: var(--muted); }
+.ma-break-card .ma-break-sub b, .ma-break-card .ma-break-next b { color: var(--ink); }
+.ma-break-card .ma-break-next { margin: 6px 0 0 !important; font-size: 12px; color: var(--muted); }
+.ma-break-clock { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 6px; }
+.ma-break-clock span { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+/* The size of `ROUND 9 OVER` above (13 Nov 2026, asked for): 18 px, the same tracking. */
+.ma-break-clock b { font-size: 18px; line-height: 1.2; letter-spacing: .12em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ma-winner { width: min(460px, 100%); }
+.ma-winner .ma-standings { text-align: left; }
+/* The winner's own card — 10 Nov 2026: gold, with confetti over the whole screen. */
+.confetti { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 80; pointer-events: none; }
+.ma-winner.ma-won { border-color: rgba(255, 211, 107, .55); box-shadow: 0 0 60px rgba(255, 211, 107, .18), 0 10px 40px rgba(0, 0, 0, .5); }
+.ma-big.ma-champ {
+  color: #ffd36b; text-shadow: 0 0 26px rgba(255, 211, 107, .65), 0 0 60px rgba(255, 211, 107, .3);
+  animation: ma-champ 900ms cubic-bezier(.2, 1.5, .4, 1);
+}
+.ma-prize { margin: 0 !important; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.ma-prize span { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.ma-prize b { font-size: 40px; line-height: 1.1; color: #ffd36b; text-shadow: 0 0 24px rgba(255, 211, 107, .5); font-variant-numeric: tabular-nums; }
+.ma-prize.none b { font-size: 20px; color: var(--muted); text-shadow: none; }
+.ma-podium .ma-prz { text-align: left; color: #ffd36b; font-size: 14px; }
+.ma-podium .ma-bal { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ma-podium .ma-prz { min-width: 52px; }  /* the prize stands where the place number did (14 Nov 2026, asked for) */
+/* The winner card glows while the party goes on, and the prize catches the light (13 Nov 2026, asked for brighter). */
+/* Light on purpose (13 Nov 2026, asked for): the card's glow and the prize's are still, and nothing behind it is blurred —
+   the party is the confetti canvas, and an animated shadow or a blur under it repainted the whole card every frame. */
+.ma-winner.ma-won { box-shadow: 0 0 70px rgba(255, 211, 107, .26), 0 10px 40px rgba(0, 0, 0, .5); }
+.ma-popup.ma-winner-overlay { backdrop-filter: none; background: rgba(12, 5, 5, .72); }
+.ma-prize:not(.none) b { color: #ffd36b; text-shadow: 0 0 20px rgba(255, 211, 107, .6); }
+.ma-note.ma-test { margin: 0 !important; font-size: 11.5px; color: var(--muted); }
+@keyframes ma-champ { 0% { transform: scale(.6); opacity: 0; } 55% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ma-big.ma-champ { animation: none; } }
+/* A player's face, drawn from their id (avatar.ts): a small round picture before the name. */
+.ma-face { width: 22px; height: 22px; border-radius: 50%; flex: none; image-rendering: pixelated; vertical-align: middle; margin-right: 8px; box-shadow: 0 0 0 1px rgba(231, 214, 214, .18); }
+.ma-break-list .ma-name { display: flex; align-items: center; min-width: 0; }
+.ma-break-card .ma-break-list li { align-items: center; }
+.ma-break-list.ma-roomlist li { grid-template-columns: 28px 1fr auto; }
+/*
+ * The break from round ten on — 10 Nov 2026. First the whole match's standing: who goes on over the line, who is out
+ * under it; then the new room, a row sliding in as each member walks in.
+ */
+.ma-board-you { margin: 0 !important; font-size: 13px; letter-spacing: .12em; }
+.ma-board-you.on { color: var(--mint); text-shadow: 0 0 12px rgba(125, 240, 206, .5); }
+.ma-board-you.off { color: var(--brand); text-shadow: 0 0 12px rgba(255, 111, 134, .55); }
+.ma-board-you b { color: inherit; }
+.ma-standings-title.ma-board-on { color: var(--mint); text-align: left; }
+.ma-standings-title.ma-board-off { color: var(--brand); text-align: left; margin-top: 0 !important; }
+.ma-board .ma-break-list { margin: 4px 0 0; }
+.ma-board .ma-break-list li.gone { background: rgba(255, 111, 134, .07); color: var(--muted); }
+.ma-board .ma-break-list li.gone .ma-bal { color: var(--muted); }
+.ma-board .ma-break-list li.gone .ma-face { filter: grayscale(1) brightness(.75); }
+.ma-board .ma-break-list li.me.gone { background: rgba(255, 111, 134, .2); color: var(--ink); box-shadow: inset 0 0 0 1px rgba(255, 111, 134, .6); }
+.ma-board .ma-break-list li.me:not(.gone) { box-shadow: inset 0 0 0 1px rgba(125, 240, 206, .55); }
+.ma-break-list li.ma-board-gap, .ma-break-list li.ma-board-more, .ma-break-list li.ma-room-wait {
+  display: block; background: none; padding: 0 8px; text-align: center; color: var(--muted); font-size: 11px; letter-spacing: .1em;
+}
+.ma-break-list li.ma-board-gap { line-height: 10px; }
+.ma-board-line { position: relative; margin: 8px 0 6px !important; height: 12px; }
+.ma-board-line::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed rgba(255, 111, 134, .75); box-shadow: 0 0 10px rgba(255, 111, 134, .6); }
+.ma-board-line span {
+  position: relative; padding: 0 8px; font-size: 9px; letter-spacing: .18em; text-transform: uppercase; color: var(--brand);
+  background: var(--panel, #1a0f0f);
+}
+.ma-break-list li.in { animation: ma-room-in 320ms cubic-bezier(.2, 1.4, .4, 1); }
+.ma-break-list li.ma-room-wait { padding: 5px 8px; letter-spacing: .04em; animation: ma-room-wait 1.2s ease-in-out infinite; }
+@keyframes ma-room-in { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes ma-room-wait { 0%, 100% { opacity: .45; } 50% { opacity: .9; } }
+/* What the room itself says: somebody walked in, somebody went out at the bell. */
+.ma-chat-line.sys { font-size: 11px; color: var(--muted); }
+.ma-chat-line.sys b { color: var(--muted); font-weight: 600; }
+.ma-chat-line.sys.join span { color: var(--mint); opacity: .85; }
+.ma-chat-line.sys.out span { color: var(--brand); }
+.ma-chat-line.sys.out .ma-face { filter: grayscale(1) brightness(.75); }
+.ma-big.ma-liqd { letter-spacing: .04em; }
+/* The out card's word, set as the liquidation flash sets it: lower case, the mono face, the brand with its glow, and it lands. */
+.ma-big.ma-liqd.ma-word { letter-spacing: 0; text-transform: none; animation: ma-word-in 260ms cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes ma-word-in { from { transform: scale(1.35); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ma-big.ma-liqd.ma-word { animation: none; } }
+/* Liq laughing over YOU LOSE (18 Nov 2026): the cartoons' pixel head, twice its pixels, the neck fading into the card. */
+.ma-liqh { display: block; width: min(400px, 100%); height: auto; aspect-ratio: 200 / 92; image-rendering: pixelated; margin: -8px auto -14px; }
+@media (prefers-reduced-motion: reduce) { .ma-break-list li.in, .ma-break-list li.ma-room-wait { animation: none; } }
+/* The room's chat in the break — 10 Nov 2026. */
+.ma-chat { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.ma-chat-list {
+  height: 118px; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px; border-radius: 8px;
+  background: rgba(0, 0, 0, .28); border: 1px solid rgba(231, 214, 214, .08);
+  display: flex; flex-direction: column; gap: 5px;
+}
+.ma-chat-list p { margin: 0; }
+.ma-chat-empty { margin: auto !important; font-size: 11px; color: var(--muted); letter-spacing: .06em; }
+.ma-chat-line { display: flex; align-items: baseline; gap: 6px; font-size: 12px; line-height: 1.35; color: var(--ink); animation: ma-chat-in 160ms ease-out; }
+.ma-chat-line .ma-face { width: 18px; height: 18px; margin-right: 0; align-self: center; }
+.ma-chat-line b { flex: none; color: var(--muted); font-weight: 600; }
+.ma-chat-line span { min-width: 0; overflow-wrap: anywhere; }
+.ma-chat-line.me b { color: var(--mint); }
+.ma-chat-line.wait { opacity: .6; }
+@keyframes ma-chat-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.ma-chat-form { display: flex; gap: 6px; }
+.ma-chat-input {
+  flex: 1; min-width: 0; height: 36px; padding: 0 10px; border-radius: 8px; font-size: 16px;
+  color: var(--ink); background: rgba(231, 214, 214, .06); border: 1px solid rgba(231, 214, 214, .16); outline: none;
+}
+.ma-chat-input:focus { border-color: var(--mint); }
+.ma-chat-input::placeholder { color: var(--muted); font-size: 12px; }
+/* The break card's two tabs, the room's list and its chat (13 Nov 2026): one body at a time, so it does not scroll. */
+.ma-tabs { display: flex; gap: 6px; justify-content: center; margin: 0 0 2px; }
+.ma-tabs button { background: rgba(231, 214, 214, .05); border: 1px solid rgba(231, 214, 214, .14); border-radius: 6px; padding: 5px 14px; font: inherit; font-size: 11px; letter-spacing: .12em; color: var(--muted); cursor: pointer; }
+.ma-tabs button.on { color: var(--ink); border-color: rgba(231, 214, 214, .5); background: rgba(231, 214, 214, .12); }
+.ma-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ma-tab-n { margin-left: 6px; padding: 0 5px; border-radius: 8px; background: var(--brand); color: #1a0b0a; font-size: 10px; }
+.ma-break-card [hidden] { display: none !important; }
+.ma-chat-send {
+  height: 36px; padding: 0 14px; border-radius: 8px; border: 0; cursor: pointer; font: inherit; font-size: 12px; letter-spacing: .08em;
+  text-transform: uppercase; color: #10201b; background: var(--mint);
+}
+.ma-chat-send:disabled { opacity: .35; cursor: default; }
+.ma-chat-err { margin: 0 !important; font-size: 11px; color: var(--brand); }
+@media (prefers-reduced-motion: reduce) { .ma-chat-line { animation: none; } }
+
+.ma-big.ma-gold { color: #ffd36b; text-shadow: 0 0 24px rgba(255, 211, 107, .5); }
+.ma-winner-name { margin: 0 !important; font-size: 15px; color: var(--muted); }
+.ma-winner-name b { color: var(--ink); font-size: 18px; }
+@media (max-width: 720px) {
+  .ma-break-card .ma-break-list li { padding: 3px 8px; }
+}
+/* ARENA, 10 Nov 2026: the HUD is a row above the chart, not a plate over it — it covered the line. */
+.ma-hud {
+  position: relative; top: auto; left: auto; transform: none; z-index: 3;
+  align-self: center; margin: 0 auto 4px; padding: 2px 12px;
+  background: none; border: 0; border-radius: 0;
+}
+@media (max-width: 720px) { .ma-hud { top: auto; padding: 0 8px; margin-bottom: 2px; } }
+
+/*
+ * ARENA: your balance and place in the room, in the top row (12 Nov 2026) — your plate, with the one ahead showing
+ * half above it and the one behind half below, both fading at the cut edge. The halves hang outside the row's own
+ * height (the negative margin), so the row over the chart is no taller for them.
+ */
+.ma-roller {
+  /* A neighbour shows 20 of its 28 px: its figures whole, its far edge cut off and faded. */
+  position: relative; flex: none; width: 214px; height: calc(var(--row) + 2 * var(--peek)); margin: calc(-1 * var(--lift)) 0 calc(-1 * var(--peek)); overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .5) 12%, rgba(0, 0, 0, .55) 29%, #000 32%, #000 68%, rgba(0, 0, 0, .55) 71%, rgba(0, 0, 0, .5) 88%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .5) 12%, rgba(0, 0, 0, .55) 29%, #000 32%, #000 68%, rgba(0, 0, 0, .55) 71%, rgba(0, 0, 0, .5) 88%, transparent 100%);
+}
+/* The plate's sizes live on the row, so the clock beside it can be set level with your own plate. */
+.ma-hud { --row: 28px; --step: 32px; --peek: 24px; --lift: 10px; }
+.ma-hudmid { position: relative; display: flex; }
+.ma-clock {
+  position: absolute; left: calc(100% + 12px); top: calc(var(--peek) - var(--lift) + var(--row) / 2); transform: translateY(-50%);
+  font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ma-clock.warn { color: var(--amber); }
+.ma-roundno {
+  position: absolute; right: calc(100% + 12px); top: calc(var(--peek) - var(--lift) + var(--row) / 2); transform: translateY(-50%);
+  font-size: 15px; font-weight: 700; color: var(--brand); text-shadow: 0 0 10px rgba(255, 111, 134, .5); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ma-clock.rest { color: var(--muted); font-weight: 400; }
+.ma-roller-list { position: absolute; left: 0; right: 0; top: var(--peek); transition: transform 700ms cubic-bezier(.45, 0, .2, 1); }
+.ma-roller-row {
+  position: absolute; left: 0; right: 0; top: 0; height: var(--row); box-sizing: border-box; white-space: nowrap;
+  display: grid; grid-template-columns: auto 18px minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 0 10px 0 8px;
+  border-radius: 8px; background: rgba(18, 8, 8, .72); border: 1px solid rgba(231, 214, 214, .12); color: var(--muted); font-size: 12px;
+  /* One slow ease for the list and its rows alike, with no overshoot: your own plate then stands still while the
+     others slide past behind it. */
+  transition: transform 700ms cubic-bezier(.45, 0, .2, 1);
+}
+.ma-roller-row .ma-face { width: 18px; height: 18px; margin: 0; }
+.ma-roller-place { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ma-roller-who { overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.ma-hud .ma-roller-bal { color: #c9b4b4; font-variant-numeric: tabular-nums; }
+.ma-roller-row.me { border-color: rgba(255, 255, 255, .42); background: rgb(34, 16, 18); font-size: 13px; z-index: 2; }
+.ma-roller-row.me .ma-roller-place, .ma-roller-row.me .ma-roller-who { color: var(--ink); }
+.ma-hud .ma-roller-row.me .ma-roller-bal { color: #fff; }
+.ma-roller-row.out .ma-face { filter: grayscale(1) brightness(.7); }
+.ma-roller-row.out .ma-roller-who { text-decoration: line-through; }
+@media (max-width: 480px) {
+  /* Centred, with room for the clock beside it on both sides' worth of margin. */
+  .ma-hud { --lift: 6px; }
+  .ma-roller { width: min(190px, calc(100vw - 150px)); }
+  .ma-clock { font-size: 13px; left: calc(100% + 8px); }
+  .ma-roundno { font-size: 13px; right: calc(100% + 8px); }
+  .ma-roller-row { font-size: 11px; gap: 6px; padding: 0 8px 0 6px; }
+  .ma-roller-row.me { font-size: 12px; }
+}
+/* A change of place: up lights the plate mint with an arrow by the number, down lights it in ours. */
+.ma-roller-flash { position: absolute; inset: -1px; border-radius: 8px; pointer-events: none; opacity: 0; animation: ma-roll-flash 1200ms ease-out; }
+.ma-roller-flash.up { box-shadow: inset 0 0 0 1px var(--mint), inset 0 0 12px rgba(125, 240, 206, .55); background: linear-gradient(to top, rgba(125, 240, 206, .38), rgba(125, 240, 206, .08)); }
+.ma-roller-flash.down { box-shadow: inset 0 0 0 1px var(--brand), inset 0 0 12px rgba(255, 111, 134, .55); background: linear-gradient(to bottom, rgba(255, 111, 134, .38), rgba(255, 111, 134, .08)); }
+.ma-roller-place, .ma-roller-row .ma-face, .ma-roller-who, .ma-roller-bal { position: relative; }
+/* The triangle stands where the number is for the move (13 Nov 2026, asked for), then the number is back. */
+.ma-roller-place { position: relative; display: inline-block; min-width: 2.2ch; text-align: left; }
+.ma-roller-place em { font-style: normal; }
+.ma-roller-place.moved .n { animation: ma-place-n 1200ms ease-out both; }
+.ma-roller-place.moved .tri { position: absolute; inset: 0; display: grid; place-items: center start; font-style: normal; font-size: 1.05em; opacity: 0; animation: ma-place-tri 1200ms ease-out both; }
+.ma-roller-place.moved.up .tri { color: var(--mint); text-shadow: 0 0 10px rgba(125, 240, 206, .85); --from: 7px; }
+.ma-roller-place.moved.down .tri { color: var(--brand); text-shadow: 0 0 10px rgba(255, 111, 134, .85); --from: -7px; }
+@keyframes ma-roll-flash { 0% { opacity: 0; } 10% { opacity: 1; } 55% { opacity: .85; } 100% { opacity: 0; } }
+@keyframes ma-place-n { 0%, 6% { opacity: 1; } 12%, 78% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes ma-place-tri { 0% { opacity: 0; transform: translateY(var(--from, 0)) scale(.6); } 14% { opacity: 1; transform: none; } 72% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ma-roller-list, .ma-roller-row { transition: none; }
+  .ma-roller-flash, .ma-roller-place.moved .n, .ma-roller-place.moved .tri { animation: none; }
+  .ma-roller-place.moved .tri { opacity: 1; } .ma-roller-place.moved .n { opacity: 0; }
+}
+
+/*
+ * ARENA: the group stage, the playoff and the final (12 Nov 2026). The line the room is cut at, in the plate over
+ * the chart and in the break's room list; the count after a round; the road to the final; the podium.
+ */
+.ma-roller-line {
+  position: absolute; left: 4px; right: 4px; top: -2.5px; height: 0; border-top: 1px dashed rgba(255, 111, 134, .85); pointer-events: none;
+  transition: transform 700ms cubic-bezier(.45, 0, .2, 1); z-index: 3;
+}
+.ma-roller-list.bubble .ma-roller-row.me { animation: ma-bubble 1100ms ease-in-out infinite; }
+@keyframes ma-bubble { 0%, 100% { border-color: rgba(255, 255, 255, .42); } 50% { border-color: rgba(255, 111, 134, .95); } }
+/* Not `.stage`: that is the chart's own box, 190 px tall at the least. */
+.ma-roundno.ma-left { color: var(--ink); text-shadow: none; }
+.ma-break-list.ma-roomlist li.below { margin-top: 18px; position: relative; }
+.ma-break-list.ma-roomlist li.below::before {
+  content: attr(data-line); position: absolute; left: 0; right: 0; top: -15px; font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--brand); border-top: 1px dashed rgba(255, 111, 134, .7); padding-top: 1px; text-align: right;
+}
+/* FILL & GO's break before the last round (16 Nov 2026): the room's first place, the one the pool goes to, is filled
+   gold; the player's own row keeps its mint fill. */
+.ma-break-list.ma-roomlist li.lead { background: rgba(255, 211, 107, .16); }
+.ma-break-list.ma-roomlist li.lead .ma-bal, .ma-break-list.ma-roomlist li.lead .ma-break-place { color: #ffd36b; text-shadow: 0 0 10px rgba(255, 211, 107, .55); }
+.ma-share { font-size: 11px; font-weight: 700; color: #ffd36b; font-variant-numeric: tabular-nums; }
+.ma-break-list.ma-roomlist li.paid { grid-template-columns: 28px 1fr auto auto; }
+.ma-break-list.ma-roomlist li .ma-share { margin-right: 4px; }
+.ma-break-card .ma-break-head.ma-final-head { color: var(--brand); text-shadow: 0 0 22px rgba(255, 111, 134, .7); font-size: 26px; letter-spacing: .12em; animation: ma-champ 900ms cubic-bezier(.2, 1.5, .4, 1); }
+.ma-tally-count { margin: 4px 0 0; display: flex; align-items: baseline; justify-content: center; gap: 12px; font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ma-tally-count span { color: var(--muted); }
+.ma-tally-count i { font-style: normal; font-size: 22px; color: var(--muted); }
+.ma-tally-count b { color: var(--ink); }
+.ma-tally-count b.done { color: var(--mint); text-shadow: 0 0 22px rgba(125, 240, 206, .6); }
+/* The count of the rooms, as a card (13 Nov 2026, asked for: it was half empty): sized to what is in it, the numbers
+   large, a bar under them, every room a tile with its number and its seats, the verdict a banner of its own. */
+/* The same size as the break's window, always (13 Nov 2026, asked for): the rooms take what is left and are scrolled to the one being opened. */
+.ma-break-card.ma-tally { padding-top: 18px; padding-bottom: 14px; gap: 8px; }
+.ma-tally .ma-break-head { letter-spacing: .22em; font-size: 13px; color: var(--muted); }
+.ma-tally .ma-tally-count { font-size: 48px; gap: 14px; margin: 0; }
+.ma-tally .ma-tally-count i { font-size: 22px; }
+.ma-tally-bar { height: 4px; border-radius: 2px; background: rgba(231, 214, 214, .1); overflow: hidden; }
+.ma-tally-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--mint), #b6f7e4); box-shadow: 0 0 10px rgba(125, 240, 206, .6); transition: width 120ms linear; }
+.ma-tally .ma-dots { flex: 1 1 0; min-height: 0; overflow: hidden; align-content: start; margin: 2px 0; }
+.ma-dots:not(.dense) { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.ma-dots:not(.dense) .ma-dotroom { flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(231, 214, 214, .1); background: rgba(231, 214, 214, .03); transition: border-color 200ms, background-color 200ms, box-shadow 200ms; }
+.ma-dots:not(.dense) .ma-dotroom em { font-style: normal; font-size: 8.5px; white-space: nowrap; letter-spacing: .14em; color: var(--muted); }
+.ma-dots:not(.dense) .ma-dotroom .ma-seats { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.ma-dots:not(.dense) .ma-dotroom.open { border-color: rgba(125, 240, 206, .35); background: rgba(125, 240, 206, .06); }
+.ma-dots:not(.dense) .ma-dotroom.open em { color: var(--ink); }
+.ma-dots:not(.dense) .ma-dotroom.mine { border-color: rgba(255, 255, 255, .7); }
+.ma-dots:not(.dense) .ma-dotroom.mine.open { border-color: #fff; box-shadow: 0 0 18px rgba(255, 255, 255, .22); background: rgba(125, 240, 206, .1); }
+.ma-dots:not(.dense) .ma-dotroom.mine em { color: #fff; }
+.ma-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 7px; margin: 10px 0 4px; }
+.ma-dots .ma-dotroom { display: inline-flex; gap: 2px; padding: 2px; border-radius: 5px; border: 1px solid transparent; }
+.ma-dots .ma-dotroom i { width: 6px; height: 6px; border-radius: 50%; background: rgba(231, 214, 214, .2); transition: background-color 160ms, box-shadow 160ms; }
+.ma-dots .ma-dotroom i.in { background: var(--mint); box-shadow: 0 0 6px rgba(125, 240, 206, .7); }
+.ma-dots .ma-dotroom i.out { background: rgba(255, 111, 134, .28); }
+.ma-dots .ma-dotroom.mine { border-color: rgba(255, 255, 255, .6); animation: ma-mine 900ms ease-in-out infinite; }
+.ma-dots .ma-dotroom.mine.open { animation: none; border-color: #fff; }
+.ma-dots.dense { gap: 3px; }
+.ma-dots.dense .ma-dotroom { width: 8px; height: 8px; padding: 0; border-radius: 2px; background: rgba(231, 214, 214, .16); transition: background-color 160ms; }
+.ma-dots.dense .ma-dotroom.open.t0 { background: rgba(255, 111, 134, .3); }
+.ma-dots.dense .ma-dotroom.open.t1 { background: rgba(125, 240, 206, .35); }
+.ma-dots.dense .ma-dotroom.open.t2 { background: rgba(125, 240, 206, .65); }
+.ma-dots.dense .ma-dotroom.open.t3 { background: var(--mint); }
+@keyframes ma-mine { 0%, 100% { box-shadow: 0 0 0 rgba(255, 255, 255, 0); } 50% { box-shadow: 0 0 10px rgba(255, 255, 255, .7); } }
+.ma-verdict { margin: 0; text-align: center; font-size: 13px; font-weight: 700; letter-spacing: .08em; padding: 9px 10px; border-radius: 10px; border: 1px dashed rgba(231, 214, 214, .16); }
+.ma-verdict.wait { color: var(--muted); font-weight: 400; letter-spacing: 0; font-size: 12px; }
+.ma-verdict.on { border: 1px solid rgba(125, 240, 206, .45); background: rgba(125, 240, 206, .08); color: var(--mint); text-shadow: 0 0 16px rgba(125, 240, 206, .7); animation: ma-champ 600ms cubic-bezier(.2, 1.5, .4, 1); }
+.ma-verdict.off { border: 1px solid rgba(255, 111, 134, .45); background: rgba(255, 111, 134, .08); color: var(--brand); text-shadow: 0 0 16px rgba(255, 111, 134, .7); animation: ma-champ 600ms cubic-bezier(.2, 1.5, .4, 1); }
+.ma-road-wrap { opacity: 0; transform: translateY(6px); transition: opacity 500ms, transform 500ms; }
+.ma-road-wrap.on { opacity: 1; transform: none; }
+.ma-tally .ma-road-wrap .ma-standings-title { text-align: center; margin-top: 4px !important; }
+/* Three points and a line between them: qualifiers, playoff, final. */
+.ma-stages { list-style: none; margin: 4px 0 0; padding: 0; display: flex; justify-content: space-between; align-items: flex-start; position: relative; flex: none; }
+.ma-stages-track { position: absolute; left: 16.6%; right: 16.6%; top: 8px; height: 2px; background: rgba(231, 214, 214, .14); }
+.ma-stages-track i { display: block; height: 100%; background: var(--mint); box-shadow: 0 0 8px rgba(125, 240, 206, .8); transition: width 700ms cubic-bezier(.3, .7, .3, 1); }
+@media (prefers-reduced-motion: reduce) { .ma-stages-track i { transition: none; } }
+.ma-stages li { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 9.5px; letter-spacing: .14em; color: var(--muted); }
+.ma-stages li i { width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; border: 2px solid rgba(231, 214, 214, .3); background: #140d0d; display: grid; place-items: center; font-style: normal; font-size: 10px; line-height: 1; color: #140d0d; transition: background-color 300ms, border-color 300ms, box-shadow 300ms; }
+.ma-stages li.done i { background: rgba(125, 240, 206, .55); border-color: rgba(125, 240, 206, .55); }
+.ma-stages li.done { color: rgba(231, 214, 214, .7); }
+.ma-stages li.now { color: var(--ink); font-weight: 700; }
+.ma-stages li.now i { background: var(--mint); border-color: var(--mint); box-shadow: 0 0 12px rgba(125, 240, 206, .8); animation: ma-stage 1.6s ease-in-out infinite; }
+.ma-stages li.end.now { color: #ffd36b; }
+.ma-stages li.end.now i { background: #ffd36b; border-color: #ffd36b; box-shadow: 0 0 12px rgba(255, 211, 107, .8); }
+@keyframes ma-stage { 50% { box-shadow: 0 0 4px rgba(125, 240, 206, .5); } }
+@media (prefers-reduced-motion: reduce) { .ma-stages li.now i { animation: none; } }
+.ma-podium { list-style: none; margin: 10px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ma-podium li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px; background: rgba(255, 211, 107, .07); border: 1px solid rgba(255, 211, 107, .22); font-size: 12.5px; text-align: left; }
+.ma-podium li.p1 { background: rgba(255, 211, 107, .14); border-color: rgba(255, 211, 107, .6); }
+.ma-podium li.me { box-shadow: 0 0 0 1px #fff; }
+.ma-podium .ma-name { display: flex; align-items: center; min-width: 0; overflow: hidden; }
+.ma-podium .ma-share { text-align: right; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .ma-roller-line { transition: none; }
+  .ma-roller-list.bubble .ma-roller-row.me, .ma-dots .ma-dotroom.mine, .ma-final-head, .ma-verdict.on, .ma-verdict.off { animation: none; }
+  .ma-road-wrap { transition: none; }
+}
+
+/* FILL & GO's lobby (14 Nov 2026, asked for): TOURNEY's hub, the rooms as four cards in the middle, and in the
+   panel the prize and a gauge of the ten seats. Each room has its colour: FREE ink, $1 mint, $10 the brand, $100 gold. */
+.fg-stage { display: flex; flex-direction: column; justify-content: center; align-self: center; }
+
+.fg-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; width: min(560px, 100%); margin: 0 auto; }
+.fg-card {
+  --c: #e7d6d6; position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+  min-height: 138px; padding: 16px 18px; box-sizing: border-box; border-radius: 16px; cursor: pointer; text-align: left; color: inherit; font: inherit;
+  border: 1px solid color-mix(in srgb, var(--c) 18%, transparent);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--c) 14%, transparent) 0%, transparent 60%),
+    linear-gradient(160deg, rgba(34, 20, 25, .92), rgba(14, 8, 10, .92));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .05);
+  transition: transform 180ms cubic-bezier(.2, .8, .3, 1), border-color 180ms, box-shadow 180ms;
+}
+.fg-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--c) 45%, transparent); }
+.fg-card.on {
+  transform: translateY(-3px); border-color: var(--c);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .45), 0 0 0 1px var(--c), 0 0 34px color-mix(in srgb, var(--c) 30%, transparent);
+}
+.fg-card.me { border-color: #7df0ce; box-shadow: 0 14px 34px rgba(0, 0, 0, .45), 0 0 0 1px #7df0ce, 0 0 30px rgba(125, 240, 206, .3); }
+/* Your room's badge: solid, steady, over the card's edge (14 Nov 2026: it flickered under a pulsing glow). */
+.fg-in {
+  position: absolute; z-index: 2; top: -12px; left: 14px; padding: 4px 10px; border-radius: 999px; background: #7df0ce; color: #08140f;
+  font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+}
+/* Seated: stay, the match starts by itself. A dot breathes beside it; the words stay still. */
+.fg-waiting { display: flex; align-items: flex-start; gap: 10px; margin: 0; min-height: calc(13px * 1.45 * 3); font-size: 13px; line-height: 1.45; color: var(--muted); }
+.fg-waiting.in { color: var(--fg, var(--ink)); }
+.fg-waiting b { color: #7df0ce; }
+.fg-waiting i { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: rgba(231, 214, 214, .25); }
+.fg-waiting.in i { background: #7df0ce; box-shadow: 0 0 10px #7df0ce; animation: fg-dot 1.4s ease-in-out infinite; }
+@keyframes fg-dot { 50% { transform: scale(.6); opacity: .5; } }
+.fg-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+/* The prize pool large where the entry was, under a small caption (17 Nov 2026, asked for); the entry is at the foot. */
+.fg-prize { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fg-prize-cap { font-size: 10px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+.fg-prize .fg-entry { white-space: nowrap; }
+.fg-cost { color: var(--ink); font-weight: 700; }
+@media (min-width: 1081px) { .fg-prize { align-items: center; } }
+@media (max-width: 480px) { .fg-prize .fg-entry { font-size: 30px; } .fg-prize-cap { font-size: 9px; letter-spacing: .16em; } }
+.fg-entry {
+  font-family: var(--cod); font-stretch: condensed; font-weight: 700; font-size: 44px; line-height: .9; letter-spacing: .02em;
+  color: var(--c); text-shadow: 0 0 22px color-mix(in srgb, var(--c) 45%, transparent);
+}
+.fg-ring { width: 50px; height: 50px; flex: none; transform: rotate(-90deg); }
+.fg-ring circle { fill: none; stroke-width: 4; }
+.fg-ring-bg { stroke: rgba(231, 214, 214, .12); }
+.fg-ring-on { stroke: var(--c); filter: drop-shadow(0 0 4px var(--c)); transition: stroke-dasharray 300ms; }
+.fg-ring-n { transform: rotate(90deg); transform-origin: 22px 22px; fill: var(--ink); font: 700 12px Menlo, ui-monospace, monospace; }
+.fg-card-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.fg-win { color: #ffd36b; font-weight: 700; text-shadow: 0 0 12px rgba(255, 211, 107, .35); }
+.fg-free { color: var(--muted); }
+.fg-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The panel: the prize, then the room filling up. */
+.fg-panel .ph-panel-name em { font-style: normal; color: #ffd36b; text-shadow: 0 0 22px rgba(255, 211, 107, .45); }
+.fg-gauge { display: flex; flex-direction: column; gap: 8px; }
+.fg-gauge-bar { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 5px; }
+.fg-gauge-bar i { height: 10px; border-radius: 3px; background: rgba(231, 214, 214, .1); box-shadow: inset 0 0 0 1px rgba(231, 214, 214, .12); }
+.fg-gauge-bar i.in { background: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 60%, transparent); animation: fg-seat 360ms cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes fg-seat { from { transform: scaleY(.3); opacity: 0; } }
+.fg-gauge-line { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.fg-gauge-line b { color: var(--ink); font-size: 13px; }
+.ph-go.fg-leave { background: rgba(231, 214, 214, .1); color: var(--ink); filter: none; }
+.ph-go.fg-leave:hover { background: rgba(231, 214, 214, .16); }
+@media (max-width: 480px) {
+  .fg-body { overflow: hidden; }
+  .fg-stage { flex: 1 1 auto; min-height: 0; }
+  .fg-cards { gap: 10px; }
+  .fg-card { min-height: 0; padding: 12px 14px; gap: 10px; border-radius: 14px; }
+  .fg-entry { font-size: 34px; }
+  .fg-ring { width: 40px; height: 40px; }
+  .fg-card-foot { font-size: 10px; }
+  .fg-panel .ph-panel-name { font-size: 30px; }
+  .fg-gauge-bar i { height: 8px; }
+}
+@media (max-height: 640px) and (max-width: 480px) {
+  .fg-card { padding: 10px 12px; gap: 6px; }
+  .fg-entry { font-size: 28px; }
+  .fg-ring { width: 34px; height: 34px; }
+  .fg-panel .ph-panel-name { font-size: 26px; }
+}
+/* On a computer the four rooms stand in a row at the top, where the title's name is on the main screen, tall, the
+   ring of seats large in the middle of each (14 Nov 2026, asked for). A phone keeps them two by two. */
+@media (min-width: 1081px) {
+  .ph-stage.fg-stage { align-self: start; width: min(760px, 100%); padding-top: 8px; }
+  .fg-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 14px; }
+  .fg-card { min-height: clamp(190px, 29vh, 250px); padding: 16px 14px 14px; align-items: center; text-align: center; justify-content: space-between; }
+  .fg-card-top { flex-direction: column; align-items: center; gap: clamp(10px, 2vh, 18px); }
+  .fg-entry { font-size: clamp(34px, 3.2vw, 46px); }
+  .fg-ring { width: clamp(62px, 6.4vw, 86px); height: clamp(62px, 6.4vw, 86px); }
+  .fg-card-foot { flex-direction: column; align-items: center; gap: 4px; font-size: 11px; }
+  .fg-card-foot .fg-win { font-size: 13px; }
+  .fg-in { left: 50%; translate: -50% 0; }
+}
+/* TOURNEY's next tournament: one card, the time to its start large in the middle. */
+.fg-card.fg-next { width: min(360px, 100%); margin: 0 auto; align-items: center; text-align: center; gap: 8px; cursor: default; padding: 22px 20px 18px; }
+.fg-card.fg-next:hover { transform: none; }
+.fg-next-tag { font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+.fg-next-clock {
+  font-family: var(--cod); font-stretch: condensed; font-weight: 700; font-size: clamp(56px, 7vw, 84px); line-height: 1;
+  font-variant-numeric: tabular-nums; color: var(--c); text-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent);
+}
+.fg-next-sub { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.fg-next .fg-card-foot { width: 100%; margin-top: 10px; padding-top: 12px; border-top: 1px solid rgba(231, 214, 214, .1); }
+@media (max-width: 480px) {
+  .fg-card.fg-next { padding: 16px 16px 14px; }
+  .fg-next-clock { font-size: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { .fg-waiting.in i, .fg-gauge-bar i.in { animation: none; } }
+
+/* No blurred glass on a phone (16 Nov 2026, asked for): a backdrop blur over the chart and the grid, both drawn every
+   frame, is re-blurred every frame, and a weak phone's GPU is where that shows. A denser plain backing in its place. */
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+  .ma-overlay { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(12, 5, 5, .82); }
+  .ma-popup { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(12, 5, 5, .72); }
+}
+
+/*
+ * ARENA on a phone while a match is on (16 Nov 2026, asked for): no corners — the wallet's balance does not move in a
+ * match, and the mark home is a stray press away from leaving one. The top row is as it was, on one line: the leverage
+ * (or how many are left, or FINAL) on the left, the room's plate in the middle, the clock on the right — the plate a
+ * little wider and taller for the corners' room. (For an hour the plate ran the width of the screen under a line of
+ * the leverage and the clock; taken back on the owner's call.)
+ */
+@media (max-width: 699px) {
+  .ma-app.ma-live > .corner-logo, .ma-app.ma-live > .corner-account { display: none; }
+  .ma-app.ma-live { padding-top: 8px; }
+  .ma-app.ma-live .ma-hud { --row: 32px; --step: 36px; --peek: 26px; --lift: 0px; }
+  .ma-app.ma-live .ma-hud { --pw: min(250px, calc(100vw - 132px)); --half-gap: calc((100vw - var(--pw)) / 4); }
+  .ma-app.ma-live .ma-roller { width: var(--pw); }
+  .ma-app.ma-live .ma-roundno, .ma-app.ma-live .ma-clock { font-size: 14px; }
+  /* Each centred in its own side, halfway between the screen's edge and the plate (16 Nov 2026, asked for). */
+  .ma-app.ma-live .ma-roundno { right: calc(100% + var(--half-gap)); transform: translate(50%, -50%); }
+  .ma-app.ma-live .ma-roundno.ma-left { font-size: 12px; letter-spacing: .02em; }
+  .ma-app.ma-live .ma-clock { left: calc(100% + var(--half-gap)); transform: translate(-50%, -50%); }
+  .ma-app.ma-live .ma-roller-row { font-size: 12.5px; gap: 7px; padding: 0 9px 0 7px; grid-template-columns: auto 20px minmax(0, 1fr) auto; }
+  .ma-app.ma-live .ma-roller-row.me { font-size: 13.5px; }
+  .ma-app.ma-live .ma-roller-row .ma-face { width: 20px; height: 20px; }
+}
+
+/* The break's clock in its last five seconds, the ones the count is heard in (16 Nov 2026): mint, a beat a second. */
+.ma-break-clock b.ma-break-clock-go { color: var(--mint); text-shadow: 0 0 18px rgba(125, 240, 206, .6); animation: ma-go-beat 1s ease-out infinite; }
+@keyframes ma-go-beat { 0% { transform: scale(1.12); } 40%, 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ma-break-clock b.ma-break-clock-go { animation: none; } }
+
+/* A slow link in ARENA (16 Nov 2026, asked for): yellow, at the very top, over the room's row above yours — the plate's
+   own width and the height of the neighbour it covers. */
+.ma-linkwarn {
+  position: absolute; left: 0; right: 0; top: calc(-1 * var(--lift)); height: var(--peek); z-index: 4; box-sizing: border-box;
+  display: grid; place-items: center; padding: 0 8px; border-radius: 8px; pointer-events: none;
+  background: rgb(58, 42, 12); border: 1px solid var(--amber); color: #ffe0a3;
+  font-size: 11px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  animation: ma-linkwarn-in 240ms ease-out;
+}
+@keyframes ma-linkwarn-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .ma-linkwarn { animation: none; } }

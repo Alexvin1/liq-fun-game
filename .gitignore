@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.wrangler/
+.DS_Store
+__pycache__/
+*.pyc
+*.db
+*.db-*
+*.sqlite*
+data/backups/
+data/raw/
+data/scratch/
+data/agg/
+media/clips/

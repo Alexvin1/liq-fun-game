@@ -1,0 +1,20 @@
+[
+  {
+    "file": "lit-calm-2026-09-10.json",
+    "label": "calm",
+    "durationS": 1799.789,
+    "sigma1": 0.00003981061403353447
+  },
+  {
+    "file": "lit-normal-2026-09-10.json",
+    "label": "normal",
+    "durationS": 1799.731,
+    "sigma1": 0.00006632280373811234
+  },
+  {
+    "file": "lit-volatile-2026-09-10.json",
+    "label": "volatile",
+    "durationS": 1799.778,
+    "sigma1": 0.00008286976341353194
+  }
+]

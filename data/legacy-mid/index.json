@@ -1,0 +1,20 @@
+[
+  {
+    "file": "btc-calm-2026-08-21.json",
+    "label": "calm",
+    "durationS": 1799.935,
+    "sigma1": 0.000022783496699721567
+  },
+  {
+    "file": "btc-normal-2026-08-21.json",
+    "label": "normal",
+    "durationS": 1799.951,
+    "sigma1": 0.000040203711032535734
+  },
+  {
+    "file": "btc-volatile-2026-08-21.json",
+    "label": "volatile",
+    "durationS": 1799.935,
+    "sigma1": 0.00004236670296681868
+  }
+]

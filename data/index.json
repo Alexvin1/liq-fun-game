@@ -1,0 +1,20 @@
+[
+  {
+    "file": "hype-calm-2026-08-23.json",
+    "label": "calm",
+    "durationS": 1799.936,
+    "sigma1": 0.0000372982733248106
+  },
+  {
+    "file": "hype-normal-2026-08-23.json",
+    "label": "normal",
+    "durationS": 1799.302,
+    "sigma1": 0.00004340832976759546
+  },
+  {
+    "file": "hype-volatile-2026-08-24.json",
+    "label": "volatile",
+    "durationS": 1799.242,
+    "sigma1": 0.00010158096653095125
+  }
+]

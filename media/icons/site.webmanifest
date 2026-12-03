@@ -1,0 +1,14 @@
+{
+  "name": "liq.fun — The Liquidation Arena",
+  "short_name": "liq.fun",
+  "description": "The liquidation arena. Trade $PUMP at 1,000x to 10,000x against a room of other traders: TOURNEY every hour, or FILL & GO, a room of 10 that starts when full.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a0b0a",
+  "theme_color": "#1a0b0a",
+  "icons": [
+    { "src": "/media/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/media/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/media/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

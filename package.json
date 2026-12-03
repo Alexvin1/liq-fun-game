@@ -1,0 +1,39 @@
+{
+  "name": "liq-fun",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "record": "node --experimental-strip-types scripts/record-feed.ts",
+    "slice": "node --experimental-strip-types scripts/slice-tapes.ts",
+    "calibrate": "node --experimental-strip-types scripts/calibrate.ts",
+    "relay": "node --experimental-strip-types server/relay.ts"
+  },
+  "dependencies": {
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.98.4",
+    "@types/ws": "^8.18.1",
+    "@walletconnect/ethereum-provider": "^2.24.0",
+    "qrcode-generator": "^2.0.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.186.1",
+    "tweetnacl": "^1.0.3",
+    "viem": "^2.56.1",
+    "ws": "^8.21.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.186.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}
